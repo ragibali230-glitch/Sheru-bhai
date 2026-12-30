@@ -1,10 +1,11 @@
-const CACHE_NAME = 'sheru-bhai-empire-v1';
+const CACHE_NAME = 'sheru-bhai-empire-v2';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './audio.js',
   './data.js',
+  './world.js',
   './game.js',
   './manifest.json',
   './assets/lobby.jpg',
