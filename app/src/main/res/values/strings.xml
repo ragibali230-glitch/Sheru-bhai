@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">Sheru Bhai</string>
+    <string name="game_title">SHERU BHAI: ROYAL EMPIRE</string>
+    <string name="game_subtitle">THE WHITE LION – ROYAL RESCUE &amp; AUCTION</string>
+    <string name="game_tagline">RULE THE CITY. RECLAIM THE CROWN.</string>
+    <string name="menu_play">PLAY STORY</string>
+    <string name="menu_garage">ROYAL GARAGE</string>
+    <string name="menu_auction">AUCTION HALL</string>
+    <string name="menu_profile">PROFILE</string>
+    <string name="menu_rank">DON RANK</string>
+    <string name="menu_daily">DAILY BONUS</string>
+    <string name="menu_leaderboard">LEADERBOARD</string>
+    <string name="menu_settings">SETTINGS</string>
+    <string name="action_back">Back</string>
+    <string name="action_retry">RETRY</string>
+    <string name="action_continue">CONTINUE</string>
+    <string name="action_resume">RESUME</string>
+    <string name="action_pause">PAUSE</string>
+    <string name="orientation_hint">Rotate to landscape for wider 3D view</string>
+    <string name="ad_placeholder_label">SPONSORED SHOWCASE • ROYAL EMPIRE PARTNER</string>
+    <string name="local_leaderboard_notice">LOCAL / DEMO LEADERBOARD</string>
+    <string name="currency_unit">ARAB-KHARAB $</string>
+    <string name="asset_registry_note">Procedural 3D fallback active • Ready for GLB/GLTF upgrade via AssetRegistry</string>
+</resources>

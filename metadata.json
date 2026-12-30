@@ -1,0 +1,6 @@
+{
+  "name": "Sheru Bhai: Royal Empire",
+  "description": "3D mobile story-driven action, luxury driving, and billionaire auction empire starring Sheru Bhai, the white lion don.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
