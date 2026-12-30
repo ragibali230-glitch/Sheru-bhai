@@ -119,27 +119,29 @@
       <section id="screen-world" class="screen-layer active" aria-label="Open World HUD">
         <div class="hud-overlay-top">
           <div class="left-stack">
-            <div class="minimap-wrap" title="Live Open-World Radar">
+            <div class="minimap-wrap" title="Live Boulevard Radar">
               <canvas id="minimap-canvas" width="120" height="120"></canvas>
             </div>
             <div class="speed-pill" id="drive-speed-pill">
               <span id="drive-speed-txt">0 KM/H</span>
               <div class="nitro-mini"><div id="drive-nitro-bar"></div></div>
             </div>
+            <div class="speed-pill" id="mission-pill" style="border-color:#ff6b6b;color:#fff;">
+              <span id="mission-pill-txt">Rescue 0/8</span>
+            </div>
           </div>
 
           <div class="mode-bar">
-            <button class="mode-pill primary" id="btn-quick-wave">⚔️ Rescue Wave</button>
+            <button class="mode-pill primary" id="btn-quick-wave">⚔️ Rescue Mission</button>
             <button class="mode-pill" data-panel="auction">🔨 Auction</button>
             <button class="mode-pill" data-panel="garage">🏎 Garage</button>
             <button class="mode-pill" id="btn-quick-shayari">🎙 Shayari</button>
           </div>
         </div>
 
-        <!-- Contextual STEAL / DRIVE & Zone Prompts -->
+        <!-- Always-accessible Drive / Exit button -->
         <div class="context-prompts">
-          <button class="context-btn" id="btn-steal-drive">🚗 STEAL / DRIVE</button>
-          <button class="context-btn zone" id="btn-zone-action">🔨 ENTER AUCTION HALL</button>
+          <button class="context-btn visible" id="btn-steal-drive">🚗 DRIVE SHERU 01</button>
         </div>
 
         <div class="hud-overlay-bottom">

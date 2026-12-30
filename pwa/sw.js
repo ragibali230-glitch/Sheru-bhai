@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sheru-bhai-empire-v2';
+const CACHE_NAME = 'sheru-bhai-empire-v3';
 const ASSETS = [
   './',
   './index.html',

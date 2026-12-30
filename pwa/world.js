@@ -1,102 +1,20 @@
-/* Real Playable 2.5D Daytime Open-World Action-Survival Engine for Sheru Bhai: Royal Empire */
+/* Eye-Level Street-Perspective 2.5D/3D Action & Driving Engine for Sheru Bhai: Royal Empire */
 (function () {
   'use strict';
 
-  const WORLD_W = 2800;
-  const WORLD_H = 2200;
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
 
-  // Road grid constants
-  const ROAD_W = 190;
-  const H_ROADS = [520, 1220, 1860];
-  const V_ROADS = [520, 1400, 2240];
-
-  // Off-road dirt track loop (south-east desert/rally zone)
-  const DIRT_ZONES = [
-    { x: 1580, y: 1380, w: 540, h: 360, r: 90 },
-    { x: 670, y: 1370, w: 560, h: 340, r: 70 }
-  ];
-
-  const RAMPS = [
-    { x: 1840, y: 1520, w: 96, h: 48 },
-    { x: 960, y: 1520, w: 96, h: 48 }
-  ];
-
-  // Interactive world buildings (2.5D extruded facades with golden roofs!)
-  const BUILDINGS = [
-    { id: 'mansion', name: 'SHERU ROYAL MANSION', x: 740, y: 120, w: 460, h: 250, wall: '#f2e8cf', roof: '#d4a11c', trim: '#ffd95a', kind: 'mansion' },
-    { id: 'auction', name: 'ROYAL AUCTION HALL', x: 1580, y: 140, w: 430, h: 240, wall: '#1f293d', roof: '#c8920a', trim: '#ffd95a', kind: 'auction' },
-    { id: 'garage', name: 'LUXURY GARAGE', x: 140, y: 690, w: 280, h: 260, wall: '#283142', roof: '#3d4c66', trim: '#39d0ff', kind: 'garage' },
-    { id: 'tower1', name: 'EMPIRE TOWER', x: 1580, y: 690, w: 260, h: 280, wall: '#324864', roof: '#213044', trim: '#ffd95a', kind: 'tower' },
-    { id: 'tower2', name: 'CROWN PLAZA', x: 1920, y: 690, w: 220, h: 260, wall: '#3d5575', roof: '#263952', trim: '#9fd8ff', kind: 'tower' },
-    { id: 'villa1', name: 'PALM VILLA', x: 120, y: 1380, w: 290, h: 230, wall: '#efe5cc', roof: '#b36b2c', trim: '#ffd95a', kind: 'villa' },
-    { id: 'villa2', name: 'GOLD CLUB', x: 2420, y: 690, w: 260, h: 290, wall: '#262133', roof: '#9f6f06', trim: '#ffd95a', kind: 'villa' },
-    { id: 'bank', name: 'ROYAL VAULT', x: 760, y: 690, w: 340, h: 260, wall: '#dcd4c0', roof: '#b58d22', trim: '#ffd95a', kind: 'tower' },
-    { id: 'shop', name: 'DIAMOND MARKET', x: 2420, y: 1380, w: 260, h: 280, wall: '#2e3e52', roof: '#1e2c3d', trim: '#39d0ff', kind: 'tower' }
-  ];
-
-  // Interactive zone triggers on ground
-  const ZONES = [
-    { id: 'auction', label: '🔨 ENTER AUCTION HALL', x: 1795, y: 425, r: 58, color: '#ffd95a' },
-    { id: 'garage', label: '🏎 OPEN LUXURY GARAGE', x: 425, y: 820, r: 56, color: '#39d0ff' },
-    { id: 'mission', label: '⚔️ RESCUE MISSION START', x: 970, y: 425, r: 58, color: '#ff6b6b' }
-  ];
-
-  // Decorative palm trees & greenery
-  const TREES = [];
-  (function seedTrees() {
-    const spots = [
-      [140, 260], [260, 180], [360, 320], [660, 220], [660, 380],
-      [1270, 220], [1270, 380], [1510, 260], [2100, 260], [2160, 390],
-      [2460, 240], [2600, 360], [240, 1080], [380, 1090], [680, 1080],
-      [1240, 1080], [1560, 1090], [2100, 1080], [2480, 1100], [2620, 1060],
-      [200, 1730], [380, 1720], [720, 1760], [1160, 1760], [1660, 1770],
-      [2080, 1760], [2480, 1750], [2620, 1720], [700, 2060], [1100, 2060],
-      [1580, 2060], [1980, 2060], [2420, 2060], [320, 2060]
-    ];
-    for (let i = 0; i < spots.length; i++) {
-      TREES.push({ x: spots[i][0], y: spots[i][1], r: 22 + (i % 3) * 5, phase: i * 0.7 });
-    }
-  })();
-
-  const VEHICLE_SPECS = {
-    suv: { label: 'Black SUV (Thar)', w: 46, h: 86, color: '#14171f', accent: '#ffd95a', topSpeed: 410, accel: 380, offroad: 1.0, hp: 180 },
-    sedan: { label: 'SHERU 01 Sedan', w: 44, h: 88, color: '#0d1018', accent: '#d8b44a', topSpeed: 470, accel: 430, offroad: 0.76, hp: 140 },
-    supercar: { label: 'Golden Supercar', w: 46, h: 90, color: '#e5a910', accent: '#fff2b0', topSpeed: 575, accel: 540, offroad: 0.7, hp: 120 },
-    bike: { label: 'Royal Superbike', w: 22, h: 58, color: '#1e2638', accent: '#39d0ff', topSpeed: 540, accel: 590, offroad: 0.9, hp: 85 }
+  const VEHICLE_DEFS = {
+    royal_sedan: { key: 'sedan', name: 'SHERU 01 Sedan', plate: 'SHERU 01', body: '#12161f', trim: '#ffd95a', topSpeed: 280, hp: 140 },
+    royal_suv: { key: 'suv', name: 'Black SUV (Thar)', plate: 'THAR 01', body: '#171b24', trim: '#ffd95a', topSpeed: 255, hp: 190 },
+    golden_beast: { key: 'supercar', name: 'Golden Supercar', plate: 'GOLD 01', body: '#d89a0c', trim: '#fff3b8', topSpeed: 350, hp: 125 },
+    royal_superbike: { key: 'bike', name: 'Royal Superbike', plate: 'BIKE 01', body: '#182334', trim: '#39d0ff', topSpeed: 325, hp: 95 },
+    armored_boss: { key: 'suv', name: 'Armored Boss Limo', plate: 'BOSS 01', body: '#0d1016', trim: '#ffd95a', topSpeed: 265, hp: 220 }
   };
 
-  function clamp(v, min, max) { return v < min ? min : (v > max ? max : v); }
-  function dist(ax, ay, bx, by) { return Math.hypot(bx - ax, by - ay); }
-  function normAng(a) { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; }
-
-  function isOffroad(x, y) {
-    for (const d of DIRT_ZONES) {
-      if (x >= d.x && x <= d.x + d.w && y >= d.y && y <= d.y + d.h) return true;
-    }
-    return false;
-  }
-
-  function isOnRoad(x, y) {
-    for (const ry of H_ROADS) {
-      if (Math.abs(y - ry) < ROAD_W / 2) return true;
-    }
-    for (const rx of V_ROADS) {
-      if (Math.abs(x - rx) < ROAD_W / 2) return true;
-    }
-    return false;
-  }
-
-  function hitBuilding(x, y, radius) {
-    for (const b of BUILDINGS) {
-      if (x + radius > b.x && x - radius < b.x + b.w && y + radius > b.y && y - radius < b.y + b.h) {
-        return b;
-      }
-    }
-    return null;
-  }
-
   function roundRect(ctx, x, y, w, h, r) {
-    const rr = Math.min(r, w / 2, h / 2);
+    const rr = Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2);
     ctx.beginPath();
     ctx.moveTo(x + rr, y);
     ctx.arcTo(x + w, y, x + w, y + h, rr);
@@ -108,263 +26,227 @@
 
   function createWorld(callbacks) {
     const cb = callbacks || {};
+
     const state = {
       time: 0,
-      camX: 960,
-      camY: 500,
+      scrollZ: 0,
+      camX: 0,
+      curve: 0,
       shake: 0,
+      sprint: false,
+      nitro: 100,
+      speed: 0,          // world units/sec forward
+      distance: 0,
       player: {
-        x: 970,
-        y: 520,
-        z: 0,
+        laneX: 0,        // -1.25 .. +1.25 across wide asphalt road
+        depthOffset: 0,  // -0.35 .. +0.75 forward/back on street
+        z: 0,            // jump height
         vz: 0,
-        vx: 0,
-        vy: 0,
-        angle: Math.PI / 2,
+        hp: 100,
+        maxHp: 100,
         walkPhase: 0,
         punchTimer: 0,
         fireCooldown: 0,
-        recoil: 0,
         muzzleTimer: 0,
-        hp: 100,
-        maxHp: 100,
-        inVehicle: null,
-        nitro: 100,
-        sprint: false
+        recoil: 0,
+        inVehicle: false,
+        vehicleId: 'royal_sedan',
+        lean: 0,
+        lookSide: 0
       },
-      vehicles: [],
-      enemies: [],
-      bullets: [],
-      grenades: [],
-      particles: [],
-      skids: [],
-      pickups: [],
-      floaters: [],
-      helicopter: { x: 400, y: 360, angle: 0.4, rotor: 0 },
-      nearbyVehicle: null,
-      nearbyZone: null,
-      waveKills: 0,
-      waveTarget: 5,
-      waveNum: 1,
-      enemySpawnTimer: 4,
+      enemies: [],       // approaching face-to-face Black Panther & Tiger
+      obstacles: [],     // rival cars / crates on road
+      bullets: [],       // 3D bullets flying into/out of horizon
+      grenades: [],      // lobbed grenades arcing forward
+      pickups: [],       // cash & diamonds on street
+      particles: [],     // sparks & blast smoke
+      floaters: [],      // floating damage / loot popups
+      props: [],         // roadside buildings, mansion, trees, streetlamps
+      clouds: [],
+      heli: { x: 0.34, y: 0.21, rotor: 0 },
+      mission: { active: false, timeLeft: 105, kills: 0, targetKills: 10, wave: 1 },
       joyX: 0,
       joyY: 0,
-      keys: {}
+      keys: {},
+      spawnTimer: 1.4,
+      obsTimer: 2.2
     };
 
-    function spawnVehicle(type, x, y, angle, aiMode, laneAxis, laneCoord, dirSign) {
-      const spec = VEHICLE_SPECS[type] || VEHICLE_SPECS.sedan;
-      state.vehicles.push({
-        id: 'v_' + Math.random().toString(36).slice(2, 8),
-        type, spec,
-        x, y, z: 0, vz: 0,
-        angle,
-        speed: aiMode ? 135 : 0,
-        steerVisual: 0,
-        hp: spec.hp,
-        maxHp: spec.hp,
-        ai: !!aiMode,
-        laneAxis: laneAxis || 'h',
-        laneCoord: laneCoord || y,
-        dirSign: dirSign || 1,
+    // Seed fluffy daytime clouds
+    for (let i = 0; i < 6; i++) {
+      state.clouds.push({ x: Math.random(), y: 0.06 + Math.random() * 0.22, s: 0.7 + Math.random() * 0.9, spd: 0.008 + Math.random() * 0.009 });
+    }
+
+    // Seed continuous roadside buildings, Sheru Mansion, Auction Hall, palms & lamps
+    function seedProps() {
+      state.props = [];
+      const kinds = ['tower', 'mansion', 'palm', 'lamp', 'auction', 'palm', 'tower', 'garage', 'palm', 'lamp'];
+      for (let i = 0; i < 24; i++) {
+        const z = 1.0 + i * 1.15;
+        state.props.push({ side: -1, z, kind: kinds[i % kinds.length], hue: i % 3 });
+        state.props.push({ side: 1, z: z + 0.35, kind: kinds[(i + 2) % kinds.length], hue: (i + 1) % 3 });
+      }
+    }
+    seedProps();
+
+    function spawnEnemy(zDist, lane) {
+      const isTiger = Math.random() < 0.46;
+      const waveScale = state.mission.active ? (1 + (state.mission.wave - 1) * 0.25) : 1;
+      const maxHp = Math.round((isTiger ? 115 : 80) * waveScale);
+      state.enemies.push({
+        type: isTiger ? 'tiger' : 'panther',
+        name: isTiger ? 'Black Tiger' : 'Black Panther',
+        x: lane !== undefined ? lane : (Math.random() - 0.5) * 1.75,
+        z: zDist !== undefined ? zDist : 16 + Math.random() * 6,
+        hp: maxHp,
+        maxHp,
+        speed: isTiger ? 1.55 : 1.95,
+        fireCd: 1.5 + Math.random() * 1.6,
+        walkPhase: Math.random() * 6,
+        hitFlash: 0,
+        stagger: 0
+      });
+    }
+
+    function spawnObstacle(zDist) {
+      const isCar = Math.random() < 0.65;
+      const laneChoices = [-0.82, 0, 0.82];
+      const lx = laneChoices[Math.floor(Math.random() * laneChoices.length)];
+      state.obstacles.push({
+        kind: isCar ? (Math.random() < 0.5 ? 'car' : 'suv') : 'crate',
+        x: lx,
+        z: zDist || 22,
+        speed: isCar ? (2.2 + Math.random() * 1.8) : 0,
+        color: isCar ? ['#1b2330', '#9f2a2a', '#243a5e', '#d89a0c'][Math.floor(Math.random() * 4)] : '#b07b3b',
         flash: 0
       });
     }
 
-    function spawnInitialFleet() {
-      state.vehicles = [];
-      // Parked Royal Fleet in front of Sheru Mansion & Garage
-      spawnVehicle('sedan', 850, 470, 0, false);
-      spawnVehicle('suv', 1090, 470, 0, false);
-      spawnVehicle('supercar', 460, 745, Math.PI / 2, false);
-      spawnVehicle('bike', 460, 885, Math.PI / 2, false);
-      spawnVehicle('suv', 1780, 1520, 0, false); // Rally SUV on off-road track!
+    // Seed initial enemies & traffic right down the sunny street!
+    spawnEnemy(7.2, -0.45);
+    spawnEnemy(10.5, 0.55);
+    spawnEnemy(14.0, 0.0);
+    spawnObstacle(12.2);
 
-      // Moving NPC traffic cars along the sunny avenues
-      spawnVehicle('supercar', 700, H_ROADS[0] + 45, 0, true, 'h', H_ROADS[0] + 45, 1);
-      spawnVehicle('suv', 1800, H_ROADS[1] - 45, Math.PI, true, 'h', H_ROADS[1] - 45, -1);
-      spawnVehicle('sedan', 1100, H_ROADS[1] + 45, 0, true, 'h', H_ROADS[1] + 45, 1);
-      spawnVehicle('bike', 520 + 45, 900, Math.PI / 2, true, 'v', 520 + 45, 1);
-      spawnVehicle('supercar', 1400 - 45, 1600, -Math.PI / 2, true, 'v', 1400 - 45, -1);
-      spawnVehicle('suv', 2240 + 45, 700, Math.PI / 2, true, 'v', 2240 + 45, 1);
-      spawnVehicle('sedan', 1600, H_ROADS[2] - 45, Math.PI, true, 'h', H_ROADS[2] - 45, -1);
+    // ===== 3D EYE-LEVEL PERSPECTIVE PROJECTION =====
+    function makeProjector(cw, ch) {
+      const horizonY = ch * 0.42;
+      const vanishX = cw * 0.5 + state.curve * cw * 0.14 - state.camX * cw * 0.05;
+      const roadBottomHalf = cw * 0.62;
+      const fov = 1.45;
+      return {
+        horizonY,
+        vanishX,
+        roadBottomHalf,
+        proj(wx, wz, wy) {
+          const z = Math.max(0.18, wz);
+          const scale = fov / (z + fov * 0.35);
+          const curveShift = state.curve * Math.pow(z / 18, 2) * cw * 0.28;
+          const sx = vanishX + (wx - state.camX * 0.55) * roadBottomHalf * scale + curveShift;
+          const sy = horizonY + (ch - horizonY) * (1.08 * scale) - (wy || 0) * ch * 0.45 * scale;
+          return { x: sx, y: sy, s: scale };
+        }
+      };
     }
 
-    function spawnEnemy(type, x, y, provoked) {
-      const isTiger = type === 'tiger';
-      const maxHp = isTiger ? 120 : 85;
-      state.enemies.push({
-        id: 'e_' + Math.random().toString(36).slice(2, 8),
-        type,
-        name: isTiger ? 'Black Tiger' : 'Black Panther',
-        x, y,
-        vx: 0, vy: 0,
-        angle: Math.random() * Math.PI * 2,
-        hp: maxHp,
-        maxHp,
-        speed: isTiger ? 112 : 138,
-        provoked: !!provoked,
-        patrolAngle: Math.random() * Math.PI * 2,
-        patrolTimer: 1.5 + Math.random() * 2,
-        attackCooldown: 1 + Math.random(),
-        walkPhase: Math.random() * 6,
-        hitFlash: 0,
-        stun: 0
-      });
-    }
-
-    function seedEnemies() {
-      state.enemies = [];
-      const spots = [
-        ['panther', 1290, 560], ['tiger', 1520, 560],
-        ['panther', 840, 1210], ['tiger', 1240, 1260],
-        ['panther', 1940, 1210], ['tiger', 1760, 1640],
-        ['panther', 920, 1640], ['tiger', 2180, 1520]
-      ];
-      spots.forEach((s) => spawnEnemy(s[0], s[1], s[2], false));
-    }
-
-    function spawnParticles(x, y, count, color, speed, size, life, kind, gravity) {
+    function spawnParticles(wx, wz, wy, count, color, spread, size, life, kind) {
       for (let i = 0; i < count; i++) {
-        const a = Math.random() * Math.PI * 2;
-        const sp = speed * (0.3 + Math.random() * 0.85);
         state.particles.push({
-          x, y, z: 4,
-          vx: Math.cos(a) * sp,
-          vy: Math.sin(a) * sp,
-          vz: kind === 'smoke' ? 40 + Math.random() * 40 : (60 + Math.random() * 140),
-          size: size * (0.65 + Math.random() * 0.65),
+          x: wx, z: wz, y: wy,
+          vx: (Math.random() - 0.5) * spread,
+          vz: (Math.random() - 0.5) * spread * 1.4,
+          vy: (kind === 'smoke' ? 0.35 : 0.6) * (0.3 + Math.random()),
+          size: size * (0.7 + Math.random() * 0.6),
           color,
           life: life * (0.7 + Math.random() * 0.5),
           maxLife: life,
-          kind: kind || 'spark',
-          gravity: gravity !== undefined ? gravity : 360
+          kind: kind || 'spark'
         });
       }
     }
 
-    function addFloater(x, y, text, color) {
-      state.floaters.push({ x, y, text, color: color || '#ffd95a', life: 0.9, maxLife: 0.9 });
+    function addFloater(wx, wz, wy, text, color) {
+      state.floaters.push({ x: wx, z: wz, y: wy, text, color: color || '#ffd95a', life: 0.9, maxLife: 0.9 });
     }
 
-    function spawnPickup(x, y, cashCr, diamonds) {
-      state.pickups.push({ x, y, cashCr, diamonds, bob: Math.random() * Math.PI * 2, life: 22 });
-    }
-
-    function damageEnemy(e, dmg, knockX, knockY) {
+    function damageEnemy(e, dmg, knockZ) {
       e.hp = Math.max(0, e.hp - dmg);
-      e.provoked = true;
       e.hitFlash = 0.14;
-      e.stun = 0.18;
-      e.vx += knockX;
-      e.vy += knockY;
-      spawnParticles(e.x, e.y, 8, '#ffe066', 180, 3.5, 0.35, 'spark');
-      addFloater(e.x, e.y - 42, '-' + dmg, '#ffd95a');
+      e.stagger = 0.22;
+      e.z = Math.min(22, e.z + (knockZ || 0.7));
+      spawnParticles(e.x, e.z, 0.42, 8, '#ffe066', 1.4, 5, 0.36, 'spark');
+      addFloater(e.x, e.z, 0.78, '-' + dmg, '#ffd95a');
       if (e.hp <= 0) {
-        spawnParticles(e.x, e.y, 16, 'rgba(235,235,235,0.65)', 95, 18, 0.75, 'smoke', 0);
-        spawnParticles(e.x, e.y, 14, '#ffd43b', 220, 4.5, 0.45, 'spark');
+        spawnParticles(e.x, e.z, 0.35, 16, 'rgba(235,235,235,0.65)', 1.6, 22, 0.75, 'smoke');
+        spawnParticles(e.x, e.z, 0.45, 14, '#ffd43b', 2.2, 6, 0.45, 'spark');
         const cash = e.type === 'tiger' ? 180 : 120;
         const dia = e.type === 'tiger' ? 15 : 8;
-        spawnPickup(e.x, e.y, cash, dia);
-        state.waveKills += 1;
+        state.pickups.push({ x: e.x, z: e.z, cashCr: cash, diamonds: dia, bob: 0 });
+        state.mission.kills += 1;
         if (cb.onEnemyDefeated) cb.onEnemyDefeated(e, cash, dia);
+        if (state.mission.active && state.mission.kills >= state.mission.targetKills) {
+          state.mission.active = false;
+          if (cb.onMissionComplete) cb.onMissionComplete(state.mission.wave);
+        }
       }
     }
 
-    function spawnPlayerVehicle(typeKey) {
-      const map = { royal_suv: 'suv', royal_sedan: 'sedan', royal_superbike: 'bike', golden_beast: 'supercar', armored_boss: 'suv' };
-      const t = map[typeKey] || 'sedan';
-      const p = state.player;
-      const sx = p.x + Math.cos(p.angle) * 76;
-      const sy = p.y + Math.sin(p.angle) * 76;
-      spawnVehicle(t, clamp(sx, 120, WORLD_W - 120), clamp(sy, 120, WORLD_H - 120), p.angle, false);
-      const created = state.vehicles[state.vehicles.length - 1];
-      if (!p.inVehicle) {
-        p.inVehicle = created;
-        created.ai = false;
-      }
-    }
-
-    function findNearestEnemy(maxRange) {
-      let best = null, bd = maxRange;
-      for (const e of state.enemies) {
-        if (e.hp <= 0) continue;
-        const d = dist(state.player.x, state.player.y, e.x, e.y);
-        if (d < bd) { bd = d; best = e; }
-      }
-      return best;
-    }
-
-    // ===== PUBLIC PLAYER ACTIONS =====
+    // ===== PLAYER CONTROLS =====
     function reset() {
-      state.player.x = 970;
-      state.player.y = 520;
+      state.player.laneX = 0;
+      state.player.depthOffset = 0;
       state.player.z = 0; state.player.vz = 0;
-      state.player.inVehicle = null;
+      state.player.inVehicle = false;
       state.player.hp = state.player.maxHp;
-      state.player.nitro = 100;
+      state.enemies = [];
+      state.obstacles = [];
       state.bullets = [];
       state.grenades = [];
-      state.particles = [];
-      state.skids = [];
       state.pickups = [];
+      state.particles = [];
       state.floaters = [];
-      spawnInitialFleet();
-      seedEnemies();
+      state.mission.active = false;
+      spawnEnemy(7.5, -0.45);
+      spawnEnemy(11.0, 0.52);
+      spawnEnemy(14.5, 0.0);
     }
 
-    function startRescueWave() {
-      const p = state.player;
-      p.inVehicle = null;
-      p.x = 970;
-      p.y = 520;
+    function startRescueMission() {
+      state.mission = { active: true, timeLeft: 105, kills: 0, targetKills: 8, wave: (state.mission.wave || 0) + 1 };
+      state.player.inVehicle = false;
+      state.player.hp = state.player.maxHp;
       state.enemies = [];
-      for (let i = 0; i < 6; i++) {
-        const ang = (i / 6) * Math.PI * 2;
-        const r = 210 + (i % 2) * 70;
-        spawnEnemy(i % 2 === 0 ? 'panther' : 'tiger', clamp(p.x + Math.cos(ang) * r, 150, WORLD_W - 150), clamp(p.y + Math.sin(ang) * r, 460, WORLD_H - 150), true);
-      }
-      state.waveKills = 0;
-      addFloater(p.x, p.y - 60, 'WAVE ENGAGED!', '#ff6b6b');
+      spawnEnemy(6.5, -0.55);
+      spawnEnemy(8.8, 0.55);
+      spawnEnemy(11.5, 0.0);
+      spawnEnemy(14.5, -0.3);
+      addFloater(0, 3.2, 0.9, 'MISSION START: RESCUE WAVE!', '#ff6b6b');
     }
 
-    function toggleVehicle() {
-      const p = state.player;
-      if (p.inVehicle) {
-        const v = p.inVehicle;
-        p.inVehicle = null;
-        p.x = v.x - Math.sin(v.angle) * 58;
-        p.y = v.y + Math.cos(v.angle) * 58;
-        p.z = 0;
-        v.speed *= 0.25;
-        if (cb.onCarToggle) cb.onCarToggle(false, v.spec.label);
-        return true;
+    function toggleVehicle(vehicleIdOpt) {
+      if (vehicleIdOpt) state.player.vehicleId = vehicleIdOpt;
+      state.player.inVehicle = !state.player.inVehicle;
+      if (state.player.inVehicle) {
+        state.nitro = Math.max(state.nitro, 60);
+        state.speed = 6.5;
+        spawnParticles(state.player.laneX, 1.4, 0.1, 10, '#ffd95a', 1.4, 6, 0.4, 'spark');
+      } else {
+        state.speed = 0;
       }
-      if (state.nearbyVehicle) {
-        const v = state.nearbyVehicle;
-        v.ai = false;
-        p.inVehicle = v;
-        p.x = v.x;
-        p.y = v.y;
-        p.angle = v.angle;
-        if (cb.onCarToggle) cb.onCarToggle(true, v.spec.label);
-        return true;
-      }
-      return false;
+      const def = VEHICLE_DEFS[state.player.vehicleId] || VEHICLE_DEFS.royal_sedan;
+      if (cb.onCarToggle) cb.onCarToggle(state.player.inVehicle, def.name);
+      return state.player.inVehicle;
+    }
+
+    function setVehicleId(id) {
+      if (VEHICLE_DEFS[id]) state.player.vehicleId = id;
     }
 
     function jump() {
       const p = state.player;
-      if (p.inVehicle) {
-        if (p.inVehicle.z <= 1) {
-          p.inVehicle.vz = 260;
-          return true;
-        }
-        return false;
-      }
-      if (p.z <= 1) {
-        p.vz = 340;
-        spawnParticles(p.x, p.y, 7, 'rgba(255,245,215,0.65)', 85, 6, 0.35, 'smoke', 0);
+      if (p.z <= 0.01) {
+        p.vz = p.inVehicle ? 1.85 : 2.55;
+        spawnParticles(p.laneX, 1.25 - p.depthOffset * 0.4, 0.02, 7, 'rgba(255,245,215,0.6)', 0.9, 10, 0.35, 'smoke');
         return true;
       }
       return false;
@@ -372,22 +254,16 @@
 
     function punch() {
       const p = state.player;
-      if (p.inVehicle || p.punchTimer > 0.05) return false;
+      if (p.inVehicle || p.punchTimer > 0.06) return false;
       p.punchTimer = 0.28;
-      const target = findNearestEnemy(110);
-      if (target) {
-        p.angle = Math.atan2(target.y - p.y, target.x - p.x);
-      }
-      const px = p.x + Math.cos(p.angle) * 44;
-      const py = p.y + Math.sin(p.angle) * 44;
-      spawnParticles(px, py, 10, '#fff3bf', 180, 5, 0.25, 'spark');
-      state.shake = Math.max(state.shake, 5);
+      p.lookSide = 1;
+      state.shake = Math.max(state.shake, 5.5);
+      const hitZ = 1.65 - p.depthOffset * 0.5;
+      spawnParticles(p.laneX, hitZ + 0.8, 0.45, 10, '#fff3bf', 1.2, 6, 0.26, 'spark');
       let hit = false;
       for (const e of state.enemies) {
-        if (e.hp <= 0) continue;
-        if (dist(px, py, e.x, e.y) < 58) {
-          const ang = Math.atan2(e.y - p.y, e.x - p.x);
-          damageEnemy(e, 34 + (cb.getWeaponBonus ? cb.getWeaponBonus() : 0), Math.cos(ang) * 280, Math.sin(ang) * 280);
+        if (e.hp > 0 && Math.abs(e.x - p.laneX) < 0.72 && e.z < 5.6) {
+          damageEnemy(e, 38 + (cb.getWeaponBonus ? cb.getWeaponBonus() : 0), 2.4);
           hit = true;
         }
       }
@@ -399,960 +275,884 @@
       if (p.fireCooldown > 0) return false;
       p.fireCooldown = 0.14;
       p.muzzleTimer = 0.09;
-      p.recoil = 7;
+      p.recoil = 1;
+      p.lookSide = 1;
+      state.shake = Math.max(state.shake, 3.8);
 
-      const target = findNearestEnemy(460);
-      let ang = p.angle;
-      if (target) {
-        ang = Math.atan2(target.y - p.y, target.x - p.x);
-        if (!p.inVehicle) p.angle = ang;
+      const startZ = 1.45 - p.depthOffset * 0.4;
+      // Soft auto-aim toward nearest approaching enemy along lane
+      let aimX = p.laneX;
+      let bestScore = 999;
+      for (const e of state.enemies) {
+        if (e.hp <= 0 || e.z < 1.0) continue;
+        const sc = e.z * 0.6 + Math.abs(e.x - p.laneX) * 4;
+        if (sc < bestScore && Math.abs(e.x - p.laneX) < 1.35) {
+          bestScore = sc;
+          aimX = e.x;
+        }
       }
-      const mx = p.x + Math.cos(ang) * (p.inVehicle ? 46 : 30);
-      const my = p.y + Math.sin(ang) * (p.inVehicle ? 46 : 30);
-      const spd = 880;
-      const dmg = 22 + (cb.getWeaponBonus ? cb.getWeaponBonus() : 0);
+      const dx = aimX - p.laneX;
       state.bullets.push({
-        x: mx, y: my,
-        vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd,
+        x: p.laneX + 0.1,
+        z: startZ,
+        y: p.inVehicle ? 0.34 : 0.48 + p.z * 0.3,
+        vx: dx * 2.1,
+        vz: 24,
         fromPlayer: true,
-        dmg,
-        life: 0.72
+        dmg: 24 + (cb.getWeaponBonus ? cb.getWeaponBonus() : 0),
+        life: 0.9
       });
-      spawnParticles(mx, my, 4, '#ffe066', 140, 3, 0.18, 'spark');
-      state.shake = Math.max(state.shake, 3.2);
+      spawnParticles(p.laneX + 0.1, startZ + 0.25, 0.48, 4, '#ffe066', 0.5, 5, 0.18, 'spark');
       return true;
     }
 
     function throwGrenade() {
       const p = state.player;
-      const target = findNearestEnemy(420);
-      let tx, ty;
-      if (target) {
-        tx = target.x; ty = target.y;
-        if (!p.inVehicle) p.angle = Math.atan2(ty - p.y, tx - p.x);
-      } else {
-        tx = p.x + Math.cos(p.angle) * 210;
-        ty = p.y + Math.sin(p.angle) * 210;
-      }
       state.grenades.push({
-        x: p.x, y: p.y, z: 18,
-        vx: (tx - p.x) * 1.45,
-        vy: (ty - p.y) * 1.45,
-        vz: 240,
-        fuse: 0.95
+        x: p.laneX,
+        z: 1.45 - p.depthOffset * 0.4,
+        y: 0.52,
+        vx: 0,
+        vz: 11.5,
+        vy: 1.55,
+        fuse: 0.78
       });
       return true;
     }
 
-    function explodeAt(x, y, radius, dmg) {
-      state.shake = Math.max(state.shake, 14);
-      spawnParticles(x, y, 28, '#ffd43b', 310, 6.5, 0.55, 'spark');
-      spawnParticles(x, y, 16, '#ff7b00', 220, 8, 0.45, 'spark');
-      spawnParticles(x, y, 20, 'rgba(220,220,220,0.58)', 130, 26, 1.0, 'smoke', -25);
+    function explodeAt(wx, wz) {
+      state.shake = Math.max(state.shake, 15);
+      spawnParticles(wx, wz, 0.35, 28, '#ffd43b', 2.8, 12, 0.52, 'spark');
+      spawnParticles(wx, wz, 0.4, 18, '#ff7b00', 2.4, 15, 0.44, 'spark');
+      spawnParticles(wx, wz, 0.45, 22, 'rgba(225,225,225,0.62)', 2.1, 32, 0.95, 'smoke');
       for (const e of state.enemies) {
-        if (e.hp <= 0) continue;
-        const d = dist(x, y, e.x, e.y);
-        if (d < radius) {
-          const ang = Math.atan2(e.y - y, e.x - x);
-          damageEnemy(e, dmg, Math.cos(ang) * 340, Math.sin(ang) * 340);
+        if (e.hp > 0 && Math.abs(e.z - wz) < 5.5 && Math.abs(e.x - wx) < 1.8) {
+          damageEnemy(e, 95 + (cb.getWeaponBonus ? cb.getWeaponBonus() * 2 : 0), 3.0);
         }
       }
-      for (const v of state.vehicles) {
-        const d = dist(x, y, v.x, v.y);
-        if (d < radius && v !== state.player.inVehicle) {
-          v.flash = 0.25;
-          const ang = Math.atan2(v.y - y, v.x - x);
-          v.x += Math.cos(ang) * 30;
-          v.y += Math.sin(ang) * 30;
+      for (const ob of state.obstacles) {
+        if (Math.abs(ob.z - wz) < 4.5 && Math.abs(ob.x - wx) < 1.4) {
+          ob.flash = 0.25;
+          ob.x += ob.x >= wx ? 0.65 : -0.65;
         }
       }
       if (cb.onExplosion) cb.onExplosion();
     }
 
-    // ===== UPDATE TICK =====
+    // ===== UPDATE =====
     function update(dt, opts) {
       if (opts && opts.paused) return;
       state.time += dt;
-      state.shake *= Math.pow(0.03, dt);
+      state.shake *= Math.pow(0.025, dt);
 
       const p = state.player;
       if (p.fireCooldown > 0) p.fireCooldown -= dt;
       if (p.muzzleTimer > 0) p.muzzleTimer -= dt;
-      if (p.recoil > 0) p.recoil = Math.max(0, p.recoil - dt * 40);
+      if (p.recoil > 0) p.recoil = Math.max(0, p.recoil - dt * 8);
       if (p.punchTimer > 0) p.punchTimer = Math.max(0, p.punchTimer - dt);
+      p.lookSide *= Math.pow(0.08, dt);
 
-      // Combine touch joystick + keyboard directional input
+      // Combined joystick + keyboard input
       let ix = state.joyX;
       let iy = state.joyY;
       if (state.keys.left) ix -= 1;
       if (state.keys.right) ix += 1;
       if (state.keys.up) iy -= 1;
       if (state.keys.down) iy += 1;
-      const mag = Math.hypot(ix, iy);
-      if (mag > 1) { ix /= mag; iy /= mag; }
+      ix = clamp(ix, -1, 1);
+      iy = clamp(iy, -1, 1);
 
-      const wantNitro = !!(opts && opts.nitro) || !!state.keys.nitro;
-      const wantSprint = p.sprint || !!(opts && opts.sprint) || !!state.keys.nitro;
-      const wantGas = !!(opts && opts.gas);
-      const wantBrake = !!(opts && opts.brake);
+      const boosting = !!(opts && opts.nitro) || !!state.keys.nitro;
+      const gas = !!(opts && opts.gas);
+      const brake = !!(opts && opts.brake);
 
+      // Movement & forward scrolling speed
       if (p.inVehicle) {
-        const v = p.inVehicle;
-        const engBonus = 1 + ((cb.getEngineLevel ? cb.getEngineLevel() : 1) - 1) * 0.1;
-        const onDirt = isOffroad(v.x, v.y);
-        const surfMult = onDirt ? v.spec.offroad : 1.0;
-        const boosting = wantNitro && p.nitro > 4;
-        if (boosting) p.nitro = Math.max(0, p.nitro - 28 * dt);
-        else p.nitro = Math.min(100, p.nitro + 12 * dt);
+        const def = VEHICLE_DEFS[p.vehicleId] || VEHICLE_DEFS.royal_sedan;
+        const engBoost = 1 + ((cb.getEngineLevel ? cb.getEngineLevel() : 1) - 1) * 0.1;
+        const boostActive = boosting && state.nitro > 4;
+        if (boostActive) state.nitro = Math.max(0, state.nitro - 28 * dt);
+        else state.nitro = Math.min(100, state.nitro + 12 * dt);
 
-        const maxSpd = v.spec.topSpeed * engBonus * surfMult * (boosting ? 1.32 : 1.0);
+        const targetSpeed = brake ? 2.5 : ((gas || iy < -0.15 || boostActive) ? (boostActive ? 18.5 : 13.5) * engBoost * (def.topSpeed / 280) : 7.2);
+        state.speed = lerp(state.speed, targetSpeed, Math.min(1, dt * 4.5));
+        p.laneX = clamp(p.laneX + ix * 2.55 * dt, -1.08, 1.08);
+        p.lean = lerp(p.lean, ix * 0.24, Math.min(1, dt * 9));
 
-        // Smooth driving: accepts EITHER directional joystick OR dedicated gas/brake buttons
-        let throttle = (wantGas ? 1 : 0) - (wantBrake ? 1 : 0);
-        let steer = 0;
-        if (mag > 0.12 && !wantGas && !wantBrake) {
-          const targetAng = Math.atan2(iy, ix);
-          const diff = normAng(targetAng - v.angle);
-          steer = clamp(diff * 2.2, -1, 1);
-          throttle = mag * (Math.abs(diff) > 2.2 ? -0.45 : 1.0);
-        } else {
-          steer = ix;
+        if (boostActive) {
+          spawnParticles(p.laneX - 0.14, 0.95, 0.14, 1, '#39d0ff', 0.12, 9, 0.18, 'spark');
+          spawnParticles(p.laneX + 0.14, 0.95, 0.14, 1, '#ffe066', 0.12, 9, 0.18, 'spark');
         }
-
-        if (throttle > 0.05) v.speed += v.spec.accel * engBonus * throttle * (boosting ? 1.55 : 1) * dt;
-        else if (throttle < -0.05) v.speed += v.spec.accel * 1.1 * throttle * dt;
-        else v.speed *= Math.pow(0.18, dt);
-
-        v.speed = clamp(v.speed, -190, maxSpd);
-        v.steerVisual += (steer - v.steerVisual) * Math.min(1, dt * 10);
-
-        const turnFactor = clamp(Math.abs(v.speed) / 140, 0, 1) * (v.speed >= 0 ? 1 : -1);
-        v.angle += steer * (v.type === 'bike' ? 3.2 : 2.55) * turnFactor * dt;
-
-        const prevX = v.x, prevY = v.y;
-        v.x = clamp(v.x + Math.cos(v.angle) * v.speed * dt, 70, WORLD_W - 70);
-        v.y = clamp(v.y + Math.sin(v.angle) * v.speed * dt, 70, WORLD_H - 70);
-
-        const bHit = hitBuilding(v.x, v.y, 34);
-        if (bHit) {
-          v.x = prevX; v.y = prevY;
-          if (Math.abs(v.speed) > 90) {
-            state.shake = Math.max(state.shake, 7);
-            spawnParticles(v.x + Math.cos(v.angle) * 32, v.y + Math.sin(v.angle) * 32, 9, '#ffd95a', 170, 3.5, 0.3, 'spark');
-            if (cb.onCrash) cb.onCrash();
-          }
-          v.speed *= -0.35;
+        if (Math.abs(ix) > 0.65 && state.speed > 9 && Math.random() < 0.5) {
+          spawnParticles(p.laneX, 1.0, 0.04, 1, '#ffe066', 0.4, 4, 0.24, 'spark');
         }
-
-        // Off-road dirt puffs, drift skid marks & nitro flames
-        if (Math.abs(v.speed) > 120 && (Math.abs(steer) > 0.55 || onDirt)) {
-          state.skids.push({ x: v.x, y: v.y, angle: v.angle, color: onDirt ? 'rgba(138,104,60,0.45)' : 'rgba(20,20,24,0.38)', life: 4.5 });
-          if (state.skids.length > 160) state.skids.shift();
-          if (Math.random() < 0.55) {
-            spawnParticles(v.x - Math.cos(v.angle) * 32, v.y - Math.sin(v.angle) * 32, 1, onDirt ? '#c8a26a' : '#ffe066', 75, onDirt ? 10 : 3.2, 0.35, onDirt ? 'smoke' : 'spark', 0);
-          }
-        }
-        if (boosting && Math.abs(v.speed) > 40) {
-          spawnParticles(v.x - Math.cos(v.angle) * 44, v.y - Math.sin(v.angle) * 44, 2, '#39d0ff', 140, 6, 0.22, 'spark', 0);
-        }
-
-        // Check off-road ramps
-        for (const r of RAMPS) {
-          if (v.z <= 2 && Math.abs(v.speed) > 160 && v.x > r.x && v.x < r.x + r.w && v.y > r.y && v.y < r.y + r.h) {
-            v.vz = 290;
-            addFloater(v.x, v.y - 45, 'AIR JUMP!', '#39d0ff');
-          }
-        }
-        if (v.z > 0 || v.vz > 0) {
-          v.vz -= 680 * dt;
-          v.z += v.vz * dt;
-          if (v.z <= 0) { v.z = 0; v.vz = 0; spawnParticles(v.x, v.y, 10, 'rgba(210,185,140,0.5)', 110, 10, 0.4, 'smoke', 0); }
-        }
-
-        // Bump rival cars & enemies!
-        for (const other of state.vehicles) {
-          if (other === v) continue;
-          const d = dist(v.x, v.y, other.x, other.y);
-          if (d < 56 && d > 0.1) {
-            const ang = Math.atan2(other.y - v.y, other.x - v.x);
-            const push = (56 - d) * 0.6;
-            other.x += Math.cos(ang) * push;
-            other.y += Math.sin(ang) * push;
-            v.x -= Math.cos(ang) * push * 0.35;
-            v.y -= Math.sin(ang) * push * 0.35;
-            if (Math.abs(v.speed) > 100) {
-              other.flash = 0.2;
-              state.shake = Math.max(state.shake, 6);
-              spawnParticles((v.x + other.x) / 2, (v.y + other.y) / 2, 10, '#ffe066', 180, 3.5, 0.32, 'spark');
-              if (cb.onCrash) cb.onCrash();
-            }
-          }
-        }
-        for (const e of state.enemies) {
-          if (e.hp <= 0) continue;
-          if (dist(v.x, v.y, e.x, e.y) < 48 && Math.abs(v.speed) > 110) {
-            const ang = Math.atan2(e.y - v.y, e.x - v.x);
-            damageEnemy(e, 45, Math.cos(ang) * 320, Math.sin(ang) * 320);
-          }
-        }
-
-        p.x = v.x; p.y = v.y; p.angle = v.angle; p.z = v.z;
       } else {
-        // On-foot Sheru Bhai walking / sprinting / jumping
-        const spd = wantSprint ? 268 : 172;
-        if (mag > 0.08) {
-          p.angle = Math.atan2(iy, ix);
-          const nx = clamp(p.x + ix * spd * dt, 50, WORLD_W - 50);
-          const ny = clamp(p.y + iy * spd * dt, 50, WORLD_H - 50);
-          if (!hitBuilding(nx, p.y, 18)) p.x = nx;
-          if (!hitBuilding(p.x, ny, 18)) p.y = ny;
-          p.walkPhase += dt * (wantSprint ? 16 : 10);
-          if (wantSprint && Math.random() < 0.28) {
-            spawnParticles(p.x, p.y, 1, 'rgba(255,244,210,0.45)', 35, 6, 0.28, 'smoke', 0);
-          }
+        const baseMove = state.sprint || boosting ? 6.8 : 3.2;
+        const fwdInput = -iy; // push joystick UP = walk/sprint forward down street
+        if (Math.abs(fwdInput) > 0.1) {
+          state.speed = lerp(state.speed, fwdInput > 0 ? baseMove * fwdInput : -2.2, Math.min(1, dt * 7));
+          p.depthOffset = clamp(p.depthOffset + fwdInput * 0.85 * dt, -0.25, 0.45);
+          p.walkPhase += dt * (state.sprint ? 15 : 10);
         } else {
-          p.walkPhase += dt * 1.8;
+          state.speed = lerp(state.speed, state.sprint ? 2.4 : 0.0, Math.min(1, dt * 6));
+          p.walkPhase += dt * (Math.abs(ix) > 0.1 ? 10 : 1.6);
         }
-        if (p.z > 0 || p.vz > 0) {
-          p.vz -= 820 * dt;
-          p.z += p.vz * dt;
-          if (p.z <= 0) { p.z = 0; p.vz = 0; spawnParticles(p.x, p.y, 6, 'rgba(240,230,200,0.55)', 70, 6, 0.28, 'smoke', 0); }
-        }
+        p.laneX = clamp(p.laneX + ix * (state.sprint ? 2.15 : 1.6) * dt, -1.12, 1.12);
+        p.lean = lerp(p.lean, ix * 0.12, Math.min(1, dt * 10));
       }
 
-      // Check nearby vehicle for "STEAL / DRIVE"
-      state.nearbyVehicle = null;
-      if (!p.inVehicle) {
-        let bestD = 96;
-        for (const v of state.vehicles) {
-          const d = dist(p.x, p.y, v.x, v.y);
-          if (d < bestD) { bestD = d; state.nearbyVehicle = v; }
-        }
-      }
+      // Smooth camera track + gentle sunny boulevard curve
+      state.camX = lerp(state.camX, p.laneX * 0.65, Math.min(1, dt * 5.5));
+      state.curve = Math.sin(state.time * 0.28) * 0.24;
+      state.scrollZ += state.speed * dt;
+      state.distance += Math.max(0, state.speed) * dt * 8;
 
-      // Check interactive zones (Auction Hall / Garage / Rescue)
-      state.nearbyZone = null;
-      for (const z of ZONES) {
-        if (dist(p.x, p.y, z.x, z.y) < z.r) {
-          state.nearbyZone = z;
-          break;
+      // Jump gravity
+      if (p.z > 0 || p.vz > 0) {
+        p.vz -= 6.8 * dt;
+        p.z += p.vz * dt;
+        if (p.z <= 0) {
+          p.z = 0; p.vz = 0;
+          spawnParticles(p.laneX, 1.25 - p.depthOffset * 0.4, 0.02, 7, 'rgba(240,232,205,0.55)', 0.8, 12, 0.3, 'smoke');
         }
       }
 
-      // Update moving AI traffic cars
-      for (const v of state.vehicles) {
-        if (v.flash > 0) v.flash -= dt;
-        if (!v.ai || v === p.inVehicle) continue;
-        v.x += Math.cos(v.angle) * v.speed * dt;
-        v.y += Math.sin(v.angle) * v.speed * dt;
-        if (v.x > WORLD_W + 60) v.x = -50;
-        if (v.x < -60) v.x = WORLD_W + 50;
-        if (v.y > WORLD_H + 60) v.y = -50;
-        if (v.y < -60) v.y = WORLD_H + 50;
+      // Recycle roadside buildings, mansion, trees & street lamps smoothly past camera!
+      for (const pr of state.props) {
+        pr.z -= state.speed * dt;
+        if (pr.z < 0.15) pr.z += 27.6;
+        if (pr.z > 27.8) pr.z -= 27.6;
       }
 
-      // Update enemies (patrol + chase + fire)
+      // Clouds & helicopter patrol across bright sky
+      for (const cl of state.clouds) {
+        cl.x += cl.spd * dt;
+        if (cl.x > 1.2) cl.x = -0.2;
+      }
+      state.heli.rotor += dt * 26;
+      state.heli.x = 0.5 + Math.sin(state.time * 0.24) * 0.32;
+      state.heli.y = 0.19 + Math.cos(state.time * 0.55) * 0.025;
+
+      // Short Rescue Mission timer
+      if (state.mission.active) {
+        state.mission.timeLeft -= dt;
+        if (state.mission.timeLeft <= 0) {
+          state.mission.active = false;
+          if (cb.onMissionFailed) cb.onMissionFailed('Time ran out!');
+        }
+      }
+
+      // Spawn approaching enemies & street obstacles
+      state.spawnTimer -= dt;
+      if (state.spawnTimer <= 0 && state.enemies.length < (state.mission.active ? 5 : 4)) {
+        state.spawnTimer = state.mission.active ? 1.8 : 2.9;
+        spawnEnemy(17 + Math.random() * 5);
+      }
+      state.obsTimer -= dt;
+      if (state.obsTimer <= 0 && state.obstacles.length < 3) {
+        state.obsTimer = p.inVehicle ? 1.8 : 3.6;
+        spawnObstacle(22);
+      }
+
+      const pZ = 1.45 - p.depthOffset * 0.4;
+
+      // Update approaching enemies (Black Panther & Black Tiger)
       for (let i = state.enemies.length - 1; i >= 0; i--) {
         const e = state.enemies[i];
-        if (e.hp <= 0) {
-          state.enemies.splice(i, 1);
-          continue;
-        }
+        if (e.hp <= 0) { state.enemies.splice(i, 1); continue; }
         if (e.hitFlash > 0) e.hitFlash -= dt;
-        if (e.stun > 0) e.stun -= dt;
+        if (e.stagger > 0) e.stagger -= dt;
 
-        const dToP = dist(e.x, e.y, p.x, p.y);
-        if (dToP < 340) e.provoked = true;
+        e.walkPhase += dt * 8;
+        if (e.stagger <= 0) {
+          e.z -= (e.speed + Math.max(0, state.speed * 0.35)) * dt;
+          e.x = lerp(e.x, p.laneX, Math.min(1, dt * 0.32));
+        }
 
-        if (e.stun <= 0) {
-          if (e.provoked && dToP < 560) {
-            e.angle = Math.atan2(p.y - e.y, p.x - e.x);
-            if (dToP > 130) {
-              const mx = Math.cos(e.angle) * e.speed * dt;
-              const my = Math.sin(e.angle) * e.speed * dt;
-              if (!hitBuilding(e.x + mx, e.y, 16)) e.x += mx;
-              if (!hitBuilding(e.x, e.y + my, 16)) e.y += my;
-              e.walkPhase += dt * 9;
-            }
-            e.attackCooldown -= dt;
-            if (e.attackCooldown <= 0 && dToP < 360) {
-              e.attackCooldown = e.type === 'tiger' ? 1.85 : 1.45;
-              state.bullets.push({
-                x: e.x + Math.cos(e.angle) * 20,
-                y: e.y + Math.sin(e.angle) * 20,
-                vx: Math.cos(e.angle) * 440,
-                vy: Math.sin(e.angle) * 440,
-                fromPlayer: false,
-                dmg: e.type === 'tiger' ? 8 : 5,
-                life: 0.9
-              });
-            }
-          } else {
-            e.patrolTimer -= dt;
-            if (e.patrolTimer <= 0) {
-              e.patrolTimer = 2.0 + Math.random() * 2.5;
-              e.patrolAngle = Math.random() * Math.PI * 2;
-            }
-            const mx = Math.cos(e.patrolAngle) * 45 * dt;
-            const my = Math.sin(e.patrolAngle) * 45 * dt;
-            if (!hitBuilding(e.x + mx, e.y, 16)) e.x = clamp(e.x + mx, 80, WORLD_W - 80);
-            if (!hitBuilding(e.x, e.y + my, 16)) e.y = clamp(e.y + my, 80, WORLD_H - 80);
-            e.angle = e.patrolAngle;
-            e.walkPhase += dt * 4;
+        // Ramming enemies with car or colliding on foot!
+        if (e.z < pZ + 0.55 && e.z > pZ - 0.5 && Math.abs(e.x - p.laneX) < 0.42) {
+          if (p.inVehicle && state.speed > 5) {
+            damageEnemy(e, 140, 2.5);
+            state.shake = Math.max(state.shake, 9);
+            if (cb.onCrash) cb.onCrash();
+          } else if (p.z < 0.25) {
+            if (cb.onPlayerHit) cb.onPlayerHit(e.type === 'tiger' ? 9 : 6);
+            e.z += 2.2;
+            state.shake = Math.max(state.shake, 6);
           }
         }
-        // Apply knockback velocity decay
-        if (Math.hypot(e.vx, e.vy) > 4) {
-          const nx = clamp(e.x + e.vx * dt, 60, WORLD_W - 60);
-          const ny = clamp(e.y + e.vy * dt, 60, WORLD_H - 60);
-          if (!hitBuilding(nx, e.y, 16)) e.x = nx;
-          if (!hitBuilding(e.x, ny, 16)) e.y = ny;
-          e.vx *= Math.pow(0.015, dt);
-          e.vy *= Math.pow(0.015, dt);
+
+        // Enemies shoot glowing tracers down the street at Sheru!
+        e.fireCd -= dt;
+        if (e.fireCd <= 0 && e.z > 3.2 && e.z < 15.5) {
+          e.fireCd = e.type === 'tiger' ? 2.4 : 1.9;
+          state.bullets.push({
+            x: e.x, z: e.z - 0.25, y: 0.42,
+            vx: (p.laneX - e.x) * 0.65,
+            vz: -11.5,
+            fromPlayer: false,
+            dmg: e.type === 'tiger' ? 8 : 5,
+            life: 1.5
+          });
         }
+
+        if (e.z < 0.25) state.enemies.splice(i, 1);
       }
 
-      // Respawn guards occasionally so world stays lively
-      state.enemySpawnTimer -= dt;
-      if (state.enemySpawnTimer <= 0 && state.enemies.length < 7) {
-        state.enemySpawnTimer = 6.5;
-        const ang = Math.random() * Math.PI * 2;
-        const rx = clamp(p.x + Math.cos(ang) * 560, 140, WORLD_W - 140);
-        const ry = clamp(p.y + Math.sin(ang) * 460, 440, WORLD_H - 140);
-        if (!hitBuilding(rx, ry, 24)) spawnEnemy(Math.random() < 0.45 ? 'tiger' : 'panther', rx, ry, false);
+      // Update oncoming traffic & obstacles
+      for (let i = state.obstacles.length - 1; i >= 0; i--) {
+        const ob = state.obstacles[i];
+        if (ob.flash > 0) ob.flash -= dt;
+        ob.z -= (ob.speed + state.speed * 0.8) * dt;
+        if (ob.z < pZ + 0.48 && ob.z > pZ - 0.4 && Math.abs(ob.x - p.laneX) < 0.42 && p.z < 0.26) {
+          ob.flash = 0.2;
+          state.shake = Math.max(state.shake, 9);
+          spawnParticles(ob.x, ob.z, 0.3, 12, '#ffe066', 1.8, 6, 0.35, 'spark');
+          if (cb.onCrash) cb.onCrash();
+          if (cb.onPlayerHit) cb.onPlayerHit(p.inVehicle ? 6 : 10);
+          ob.x += ob.x >= p.laneX ? 0.9 : -0.9;
+        }
+        if (ob.z < 0.2) state.obstacles.splice(i, 1);
       }
 
-      // Update bullets
+      // Update 3D bullets
       for (let i = state.bullets.length - 1; i >= 0; i--) {
         const b = state.bullets[i];
         b.x += b.vx * dt;
-        b.y += b.vy * dt;
+        b.z += b.vz * dt;
         b.life -= dt;
-        let dead = b.life <= 0 || hitBuilding(b.x, b.y, 4);
-        if (!dead && b.fromPlayer) {
+        let hit = b.life <= 0 || b.z > 24 || b.z < 0.2;
+        if (!hit && b.fromPlayer) {
           for (const e of state.enemies) {
-            if (e.hp > 0 && dist(b.x, b.y, e.x, e.y) < 26) {
-              const ang = Math.atan2(b.vy, b.vx);
-              damageEnemy(e, b.dmg, Math.cos(ang) * 95, Math.sin(ang) * 95);
+            if (e.hp > 0 && Math.abs(e.z - b.z) < 0.85 && Math.abs(e.x - b.x) < 0.38) {
+              damageEnemy(e, b.dmg, 0.8);
               if (cb.onHit) cb.onHit();
-              dead = true;
-              break;
+              hit = true; break;
             }
           }
-          if (!dead) {
-            for (const v of state.vehicles) {
-              if (v !== p.inVehicle && dist(b.x, b.y, v.x, v.y) < 34) {
-                v.flash = 0.14;
-                spawnParticles(b.x, b.y, 5, '#ffe066', 140, 2.8, 0.22, 'spark');
-                dead = true;
-                break;
-              }
-            }
-          }
-        } else if (!dead && !b.fromPlayer) {
-          if (dist(b.x, b.y, p.x, p.y) < (p.inVehicle ? 34 : 20)) {
-            const dmg = p.inVehicle ? Math.max(1, Math.floor(b.dmg * 0.45)) : b.dmg;
-            if (cb.onPlayerHit) cb.onPlayerHit(dmg);
+        } else if (!hit && !b.fromPlayer) {
+          if (Math.abs(b.z - pZ) < 0.55 && Math.abs(b.x - p.laneX) < (p.inVehicle ? 0.46 : 0.28) && p.z < 0.35) {
+            if (cb.onPlayerHit) cb.onPlayerHit(p.inVehicle ? Math.max(1, Math.floor(b.dmg * 0.45)) : b.dmg);
+            spawnParticles(p.laneX, pZ, 0.38, 6, '#ff922b', 0.9, 5, 0.25, 'spark');
             state.shake = Math.max(state.shake, 4.5);
-            spawnParticles(p.x, p.y, 5, '#ff922b', 120, 3, 0.24, 'spark');
-            dead = true;
+            hit = true;
           }
         }
-        if (dead) state.bullets.splice(i, 1);
+        if (hit) state.bullets.splice(i, 1);
       }
 
-      // Update grenades
+      // Update lobbed grenades
       for (let i = state.grenades.length - 1; i >= 0; i--) {
         const g = state.grenades[i];
         g.fuse -= dt;
-        g.x += g.vx * dt;
-        g.y += g.vy * dt;
-        g.vz -= 680 * dt;
         g.z += g.vz * dt;
-        if (g.z < 0) { g.z = 0; g.vz *= -0.45; g.vx *= 0.65; g.vy *= 0.65; }
+        g.vy -= 4.2 * dt;
+        g.y += g.vy * dt;
+        if (g.y < 0.05) { g.y = 0.05; g.vy *= -0.4; g.vz *= 0.55; }
         if (g.fuse <= 0) {
-          explodeAt(g.x, g.y, 175, 95 + (cb.getWeaponBonus ? cb.getWeaponBonus() * 2 : 0));
+          explodeAt(g.x, g.z);
           state.grenades.splice(i, 1);
         }
       }
 
-      // Update pickups
+      // Update cash/diamond pickups rolling toward player
       for (let i = state.pickups.length - 1; i >= 0; i--) {
         const pk = state.pickups[i];
-        pk.bob += dt * 4;
-        pk.life -= dt;
-        if (dist(p.x, p.y, pk.x, pk.y) < (p.inVehicle ? 64 : 46)) {
-          addFloater(pk.x, pk.y - 26, '+₹' + pk.cashCr + ' Cr +' + pk.diamonds + '💎', '#69db7c');
+        pk.bob += dt * 5;
+        pk.z -= state.speed * dt * 0.65;
+        if (Math.abs(pk.z - pZ) < 0.95 && Math.abs(pk.x - p.laneX) < 0.68) {
+          addFloater(pk.x, pk.z, 0.5, '+₹' + pk.cashCr + ' Cr +' + pk.diamonds + '💎', '#69db7c');
           if (cb.onPickup) cb.onPickup(pk.cashCr, pk.diamonds);
           state.pickups.splice(i, 1);
-        } else if (pk.life <= 0) {
+        } else if (pk.z < 0.2) {
           state.pickups.splice(i, 1);
         }
       }
 
-      // Update helicopter overhead
-      state.helicopter.rotor += dt * 28;
-      state.helicopter.x = 1280 + Math.cos(state.time * 0.22) * 760;
-      state.helicopter.y = 580 + Math.sin(state.time * 0.34) * 320;
-      state.helicopter.angle = Math.atan2(Math.cos(state.time * 0.34) * 320 * 0.34, -Math.sin(state.time * 0.22) * 760 * 0.22);
-
-      // Update particles, skids, floaters
+      // Update particles & floaters
       for (let i = state.particles.length - 1; i >= 0; i--) {
         const pt = state.particles[i];
         pt.life -= dt;
         if (pt.life <= 0) { state.particles.splice(i, 1); continue; }
-        pt.x += pt.vx * dt; pt.y += pt.vy * dt;
-        pt.vz -= pt.gravity * dt;
-        pt.z = Math.max(0, pt.z + pt.vz * dt);
-      }
-      for (let i = state.skids.length - 1; i >= 0; i--) {
-        state.skids[i].life -= dt;
-        if (state.skids[i].life <= 0) state.skids.splice(i, 1);
+        pt.x += pt.vx * dt; pt.z += pt.vz * dt; pt.y += pt.vy * dt;
+        if (pt.kind === 'spark') pt.vy -= 2.2 * dt;
+        if (pt.y < 0) pt.y = 0;
       }
       for (let i = state.floaters.length - 1; i >= 0; i--) {
         const f = state.floaters[i];
-        f.life -= dt;
-        f.y -= 34 * dt;
+        f.life -= dt; f.y += 0.52 * dt;
         if (f.life <= 0) state.floaters.splice(i, 1);
       }
-
-      // Smooth camera follow (slightly ahead in driving direction!)
-      const lookX = p.inVehicle ? Math.cos(p.angle) * clamp(p.inVehicle.speed * 0.28, -40, 110) : 0;
-      const lookY = p.inVehicle ? Math.sin(p.angle) * clamp(p.inVehicle.speed * 0.28, -40, 110) : 0;
-      state.camX += (p.x + lookX - state.camX) * Math.min(1, dt * 6.5);
-      state.camY += (p.y + lookY - state.camY) * Math.min(1, dt * 6.5);
     }
 
-    // ===== RENDERERS =====
-    function drawVehicle(ctx, v) {
-      ctx.save();
-      ctx.translate(v.x, v.y);
+    // ===== DRAWING HELPERS =====
+    function drawRoadsideProp(ctx, pr, P) {
+      const sideX = pr.side * 1.95;
+      const base = P.proj(sideX, pr.z, 0);
+      if (base.s <= 0.04 || base.y < P.horizonY - 20) return;
+      const s = base.s;
 
-      // Ground shadow shrinks when airborne
-      const sScale = clamp(1 - v.z / 300, 0.55, 1);
-      ctx.save();
-      ctx.translate(6 + v.z * 0.14, 10 + v.z * 0.25);
-      ctx.rotate(v.angle);
-      ctx.fillStyle = 'rgba(0,0,0,0.34)';
-      roundRect(ctx, -v.spec.h / 2 * sScale, -v.spec.w / 2 * sScale, v.spec.h * sScale, v.spec.w * sScale, 10);
-      ctx.fill();
-      ctx.restore();
-
-      ctx.translate(0, -v.z * 0.65);
-      ctx.rotate(v.angle);
-
-      const L = v.spec.h;
-      const W = v.spec.w;
-
-      // Wheels
-      ctx.fillStyle = '#0e1116';
-      if (v.type === 'bike') {
-        roundRect(ctx, -L * 0.44, -4, 18, 8, 3); ctx.fill();
-        roundRect(ctx, L * 0.24, -4, 18, 8, 3); ctx.fill();
-      } else {
-        [[-L * 0.3, -W * 0.52], [-L * 0.3, W * 0.36], [L * 0.16, -W * 0.52], [L * 0.16, W * 0.36]].forEach((wh) => {
-          roundRect(ctx, wh[0], wh[1], 18, 7, 2); ctx.fill();
-        });
-      }
-
-      // Body paint
-      const grad = ctx.createLinearGradient(-L / 2, -W / 2, L / 2, W / 2);
-      grad.addColorStop(0, v.flash > 0 ? '#fff5c0' : v.spec.color);
-      grad.addColorStop(0.5, v.flash > 0 ? '#ffffff' : (v.type === 'supercar' ? '#ffd95a' : '#2a3347'));
-      grad.addColorStop(1, v.flash > 0 ? '#ffe066' : v.spec.color);
-      ctx.fillStyle = grad;
-      roundRect(ctx, -L / 2, -W / 2, L, W, v.type === 'bike' ? 9 : 11);
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = v.spec.accent;
-      ctx.stroke();
-
-      if (v.type === 'bike') {
-        // Bike seat + handlebars + rider Sheru silhouette if driven
-        ctx.fillStyle = '#39d0ff';
-        roundRect(ctx, L * 0.14, -W * 0.42, 7, W * 0.84, 3); ctx.fill();
-        if (v === state.player.inVehicle) {
-          ctx.fillStyle = '#ffffff';
-          ctx.beginPath(); ctx.arc(-4, 0, 10, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = '#111'; ctx.fillRect(1, -5, 4, 10);
-        }
-      } else {
-        // Windshield & rear glass
-        ctx.fillStyle = '#7ad4ff';
-        ctx.globalAlpha = 0.65;
-        roundRect(ctx, L * 0.04, -W * 0.38, 16, W * 0.76, 4); ctx.fill();
-        roundRect(ctx, -L * 0.34, -W * 0.35, 11, W * 0.7, 3); ctx.fill();
-        ctx.globalAlpha = 1;
-
-        // Roof panel
-        ctx.fillStyle = v.type === 'suv' ? '#1e2430' : (v.type === 'supercar' ? '#c8920a' : '#121824');
-        roundRect(ctx, -L * 0.22, -W * 0.34, 24, W * 0.68, 5); ctx.fill();
-
-        // Gold racing stripe on supercar
-        if (v.type === 'supercar') {
-          ctx.fillStyle = '#fff5c0';
-          ctx.fillRect(-L * 0.45, -3, L * 0.9, 6);
-        }
-        // Headlights + Taillights
-        ctx.fillStyle = '#fffbe0';
-        ctx.fillRect(L / 2 - 4, -W * 0.38, 4, 9);
-        ctx.fillRect(L / 2 - 4, W * 0.38 - 9, 4, 9);
-        ctx.fillStyle = '#ff4757';
-        ctx.fillRect(-L / 2, -W * 0.38, 3.5, 9);
-        ctx.fillRect(-L / 2, W * 0.38 - 9, 3.5, 9);
-      }
-      ctx.restore();
-
-      // Highlight prompt ring if player is nearby on foot
-      if (v === state.nearbyVehicle && !state.player.inVehicle) {
-        ctx.save();
-        ctx.strokeStyle = '#ffd95a';
-        ctx.lineWidth = 3;
-        ctx.setLineDash([8, 6]);
+      if (pr.kind === 'palm') {
+        const h = 230 * s;
+        // Shadow
+        ctx.fillStyle = 'rgba(0,0,0,0.22)';
+        ctx.beginPath(); ctx.ellipse(base.x - pr.side * 18 * s, base.y, 44 * s, 9 * s, 0, 0, Math.PI * 2); ctx.fill();
+        // Curved trunk
+        ctx.strokeStyle = '#6c492a';
+        ctx.lineWidth = Math.max(2, 16 * s);
         ctx.beginPath();
-        ctx.arc(v.x, v.y, 48 + Math.sin(state.time * 7) * 4, 0, Math.PI * 2);
+        ctx.moveTo(base.x, base.y);
+        ctx.quadraticCurveTo(base.x + pr.side * 12 * s, base.y - h * 0.55, base.x, base.y - h);
         ctx.stroke();
-        ctx.restore();
+        // Lush palm fronds
+        const sway = Math.sin(state.time * 2 + pr.z) * 5 * s;
+        for (let i = 0; i < 6; i++) {
+          const ang = (i / 6) * Math.PI * 2;
+          ctx.fillStyle = i % 2 === 0 ? '#2b8a3e' : '#40c057';
+          ctx.save();
+          ctx.translate(base.x + sway, base.y - h);
+          ctx.rotate(ang);
+          ctx.beginPath(); ctx.ellipse(42 * s, 0, 52 * s, 14 * s, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+        return;
+      }
+
+      if (pr.kind === 'lamp') {
+        const h = 195 * s;
+        ctx.strokeStyle = '#2b303a';
+        ctx.lineWidth = Math.max(1.5, 6 * s);
+        ctx.beginPath(); ctx.moveTo(base.x, base.y); ctx.lineTo(base.x, base.y - h); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(base.x, base.y - h); ctx.lineTo(base.x - pr.side * 30 * s, base.y - h); ctx.stroke();
+        ctx.fillStyle = '#fff5c0';
+        ctx.beginPath(); ctx.arc(base.x - pr.side * 30 * s, base.y - h + 4 * s, Math.max(2, 9 * s), 0, Math.PI * 2); ctx.fill();
+        return;
+      }
+
+      // 3D Extruded Building Facades (Mansion / Auction Hall / Garage / Towers)
+      const bw = (pr.kind === 'mansion' || pr.kind === 'auction' ? 235 : 190) * s;
+      const bh = (pr.kind === 'tower' ? 420 : (pr.kind === 'mansion' ? 280 : 250)) * s;
+      const bx = pr.side < 0 ? base.x - bw : base.x;
+      const by = base.y - bh;
+
+      if (pr.kind === 'mansion') {
+        ctx.fillStyle = '#f4ead2';
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.strokeStyle = '#ffd95a'; ctx.lineWidth = Math.max(1, 5 * s); ctx.strokeRect(bx, by, bw, bh);
+        // Golden crown sign
+        ctx.fillStyle = '#141820';
+        ctx.fillRect(bx + bw * 0.12, by + bh * 0.14, bw * 0.76, bh * 0.22);
+        ctx.strokeStyle = '#ffd95a'; ctx.lineWidth = Math.max(1, 2.5 * s); ctx.strokeRect(bx + bw * 0.12, by + bh * 0.14, bw * 0.76, bh * 0.22);
+        if (s > 0.22) {
+          ctx.fillStyle = '#ffd95a';
+          ctx.font = '900 ' + Math.max(7, Math.round(24 * s)) + 'px system-ui, sans-serif';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText('SHERU BHAI', bx + bw * 0.5, by + bh * 0.25);
+        }
+        // Golden marble columns
+        ctx.fillStyle = '#e5a910';
+        for (let c = 0.12; c < 0.9; c += 0.24) {
+          ctx.fillRect(bx + bw * c, by + bh * 0.42, bw * 0.08, bh * 0.58);
+        }
+        // Red carpet door
+        ctx.fillStyle = '#c92a2a';
+        ctx.fillRect(bx + bw * 0.38, by + bh * 0.65, bw * 0.24, bh * 0.35);
+      } else if (pr.kind === 'auction') {
+        ctx.fillStyle = '#1d2638';
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.strokeStyle = '#ffd95a'; ctx.lineWidth = Math.max(1, 4 * s); ctx.strokeRect(bx, by, bw, bh);
+        if (s > 0.22) {
+          ctx.fillStyle = '#ffd95a';
+          ctx.font = '800 ' + Math.max(7, Math.round(20 * s)) + 'px system-ui, sans-serif';
+          ctx.textAlign = 'center'; ctx.fillText('AUCTION HALL', bx + bw * 0.5, by + bh * 0.26);
+        }
+        ctx.fillStyle = '#39d0ff55';
+        ctx.fillRect(bx + bw * 0.12, by + bh * 0.42, bw * 0.76, bh * 0.28);
+      } else if (pr.kind === 'garage') {
+        ctx.fillStyle = '#252e3f';
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.strokeStyle = '#39d0ff'; ctx.lineWidth = Math.max(1, 3 * s); ctx.strokeRect(bx, by, bw, bh);
+        if (s > 0.22) {
+          ctx.fillStyle = '#39d0ff';
+          ctx.font = '800 ' + Math.max(7, Math.round(18 * s)) + 'px system-ui, sans-serif';
+          ctx.textAlign = 'center'; ctx.fillText('LUXURY GARAGE', bx + bw * 0.5, by + bh * 0.28);
+        }
+      } else {
+        // Sunny reflective glass skyscraper
+        const tones = ['#2e5278', '#3c6891', '#4d6f8a'];
+        ctx.fillStyle = tones[pr.hue];
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.fillStyle = '#ffd95a';
+        ctx.fillRect(bx, by, bw, Math.max(2, 10 * s));
+        ctx.fillStyle = 'rgba(180,235,255,0.42)';
+        for (let r = 0.12; r < 0.9; r += 0.14) {
+          for (let c = 0.1; c < 0.85; c += 0.22) {
+            ctx.fillRect(bx + bw * c, by + bh * r, bw * 0.14, bh * 0.08);
+          }
+        }
       }
     }
 
-    function drawSheru(ctx, p) {
-      if (p.inVehicle) return;
+    // Face-to-face approaching enemy (Black Panther / Black Tiger in black suit!)
+    function drawEnemy3D(ctx, e, P) {
+      const p = P.proj(e.x, e.z, 0);
+      if (p.s <= 0.05) return;
+      const s = p.s * 1.15;
+      const stride = Math.sin(e.walkPhase) * 14 * s;
+      const isTiger = e.type === 'tiger';
+
       ctx.save();
       ctx.translate(p.x, p.y);
-
       // Ground shadow
-      const shScale = clamp(1 - p.z / 260, 0.45, 1);
       ctx.fillStyle = 'rgba(0,0,0,0.34)';
-      ctx.beginPath();
-      ctx.ellipse(3, 10, 18 * shScale, 10 * shScale, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0, 0, 32 * s, 9 * s, 0, 0, Math.PI * 2); ctx.fill();
 
-      ctx.translate(0, -p.z * 0.72);
-      ctx.rotate(p.angle);
+      // Legs
+      ctx.fillStyle = '#11151d';
+      roundRect(ctx, -18 * s, -72 * s + stride * 0.4, 15 * s, 72 * s, 5 * s); ctx.fill();
+      roundRect(ctx, 3 * s, -72 * s - stride * 0.4, 15 * s, 72 * s, 5 * s); ctx.fill();
 
-      const swing = Math.sin(p.walkPhase) * 9;
-      const punchExt = p.punchTimer > 0 ? Math.sin((p.punchTimer / 0.28) * Math.PI) * 16 : 0;
-
-      // White luxury shoes stepping
+      // Black tailored suit torso
+      ctx.fillStyle = e.hitFlash > 0 ? '#fff5c0' : '#181c26';
+      roundRect(ctx, -26 * s, -142 * s, 52 * s, 76 * s, 12 * s); ctx.fill();
+      // White shirt V + crimson tie
       ctx.fillStyle = '#f8f9fa';
-      ctx.strokeStyle = '#ffd95a';
-      ctx.lineWidth = 1.5;
-      roundRect(ctx, -6 + swing, -12, 13, 7, 3); ctx.fill(); ctx.stroke();
-      roundRect(ctx, -6 - swing, 5, 13, 7, 3); ctx.fill(); ctx.stroke();
-
-      // Tailored pure-white 3-piece blazer torso
-      ctx.fillStyle = '#ffffff';
-      ctx.strokeStyle = '#d6d9df';
-      ctx.lineWidth = 1.5;
-      roundRect(ctx, -12, -16, 22, 32, 9);
-      ctx.fill(); ctx.stroke();
-
-      // Heavy layered gold chains glinting on chest
-      ctx.strokeStyle = '#ffd95a';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath(); ctx.arc(4, 0, 9, -1.0, 1.0); ctx.stroke();
-      ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(2, 0, 12, -0.8, 0.8); ctx.stroke();
-
-      // Arms + punch / gun
-      ctx.fillStyle = '#f5f6f8';
-      roundRect(ctx, -2 + punchExt, 11, 16, 7, 3.5); ctx.fill();
-      roundRect(ctx, -2 - swing * 0.5, -18, 16, 7, 3.5); ctx.fill();
-      // Gold wristwatch
-      ctx.fillStyle = '#ffd95a';
-      ctx.fillRect(6 + punchExt, 11, 3, 7);
-
-      // Compact tactical rifle silhouette
-      ctx.fillStyle = '#1b2029';
-      ctx.fillRect(10 - p.recoil, -15, 22, 5);
-      if (p.muzzleTimer > 0) {
-        const g = ctx.createRadialGradient(34, -12.5, 2, 34, -12.5, 18);
-        g.addColorStop(0, '#fffbe0');
-        g.addColorStop(0.45, '#ffbe2e');
-        g.addColorStop(1, 'rgba(255,140,0,0)');
-        ctx.fillStyle = g;
-        ctx.beginPath(); ctx.arc(34, -12.5, 18, 0, Math.PI * 2); ctx.fill();
-      }
-
-      // Thick luxurious flowing WHITE lion mane
-      ctx.fillStyle = '#f0efe9';
-      for (let i = 0; i < 10; i++) {
-        const a = (i / 10) * Math.PI * 2;
-        ctx.beginPath();
-        ctx.arc(Math.cos(a) * 10 - 2, Math.sin(a) * 10, 7.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      // Ivory white lion head
-      ctx.fillStyle = '#fffdf8';
-      ctx.beginPath(); ctx.arc(0, 0, 11.5, 0, Math.PI * 2); ctx.fill();
-      // Lion ears
-      ctx.fillStyle = '#edeae0';
-      ctx.beginPath(); ctx.arc(-4, -11, 3.6, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(-4, 11, 3.6, 0, Math.PI * 2); ctx.fill();
-      // Iconic black aviator sunglasses!
-      ctx.fillStyle = '#0d1016';
-      roundRect(ctx, 5, -8, 5, 7, 2); ctx.fill();
-      roundRect(ctx, 5, 1, 5, 7, 2); ctx.fill();
-      ctx.fillStyle = '#ffd95a';
-      ctx.fillRect(7, -1, 1.5, 2);
-      // White muzzle nose tip
-      ctx.fillStyle = '#2d2520';
-      ctx.beginPath(); ctx.arc(11, 0, 2.2, 0, Math.PI * 2); ctx.fill();
-
-      ctx.restore();
-    }
-
-    function drawEnemy(ctx, e) {
-      ctx.save();
-      ctx.translate(e.x, e.y);
-
-      ctx.fillStyle = 'rgba(0,0,0,0.3)';
-      ctx.beginPath(); ctx.ellipse(2, 9, 16, 9, 0, 0, Math.PI * 2); ctx.fill();
-
-      ctx.rotate(e.angle);
-      const isTiger = e.type === 'tiger';
-      // Black syndicate suit
-      ctx.fillStyle = e.hitFlash > 0 ? '#fff3bf' : '#181c24';
-      roundRect(ctx, -10, -14, 20, 28, 7);
-      ctx.fill();
-      // Crimson tie
+      ctx.beginPath(); ctx.moveTo(-9 * s, -140 * s); ctx.lineTo(9 * s, -140 * s); ctx.lineTo(0, -108 * s); ctx.closePath(); ctx.fill();
       ctx.fillStyle = '#e03131';
-      ctx.fillRect(5, -2.5, 7, 5);
-      // Head
-      ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : (isTiger ? '#e88b26' : '#101318');
-      ctx.beginPath(); ctx.arc(0, 0, 10.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillRect(-3.5 * s, -138 * s, 7 * s, 32 * s);
+
+      // Arms holding compact blaster forward
+      ctx.fillStyle = '#181c26';
+      roundRect(ctx, -38 * s, -134 * s, 14 * s, 52 * s, 6 * s); ctx.fill();
+      roundRect(ctx, 24 * s, -134 * s, 14 * s, 52 * s, 6 * s); ctx.fill();
+      ctx.fillStyle = '#333b4a';
+      ctx.fillRect(-10 * s, -110 * s, 34 * s, 9 * s);
+
+      // Panther / Tiger Head
+      ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : (isTiger ? '#ea8c22' : '#0f1218');
+      ctx.beginPath(); ctx.arc(0, -166 * s, 23 * s, 0, Math.PI * 2); ctx.fill();
+      // Ears
+      ctx.beginPath(); ctx.arc(-18 * s, -184 * s, 8 * s, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(18 * s, -184 * s, 8 * s, 0, Math.PI * 2); ctx.fill();
       if (isTiger) {
         ctx.fillStyle = '#111';
-        ctx.fillRect(-5, -8, 2.5, 16);
-        ctx.fillRect(1, -9, 2, 18);
+        ctx.fillRect(-20 * s, -172 * s, 10 * s, 4 * s);
+        ctx.fillRect(10 * s, -172 * s, 10 * s, 4 * s);
+        ctx.fillRect(-3 * s, -188 * s, 6 * s, 10 * s);
       }
-      // Ears
-      ctx.beginPath(); ctx.arc(-4, -9.5, 3, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(-4, 9.5, 3, 0, Math.PI * 2); ctx.fill();
-      // Glowing eyes
-      ctx.fillStyle = e.provoked ? '#ff4757' : '#ffd95a';
-      ctx.fillRect(5, -5, 3, 2.5);
-      ctx.fillRect(5, 2.5, 3, 2.5);
+      // Glowing eyes & muzzle
+      ctx.fillStyle = '#ff4757';
+      ctx.fillRect(-11 * s, -171 * s, 7 * s, 4 * s);
+      ctx.fillRect(4 * s, -171 * s, 7 * s, 4 * s);
+      ctx.fillStyle = isTiger ? '#fff3dc' : '#2a303c';
+      ctx.beginPath(); ctx.ellipse(0, -157 * s, 9 * s, 6 * s, 0, 0, Math.PI * 2); ctx.fill();
+
+      // Overhead Health Bar
+      const bw = 66 * s;
+      const bh = Math.max(4, 8 * s);
+      ctx.fillStyle = 'rgba(8,10,16,0.9)';
+      ctx.fillRect(-bw / 2, -214 * s, bw, bh);
+      ctx.fillStyle = '#ff4757';
+      ctx.fillRect(-bw / 2 + 1, -214 * s + 1, (bw - 2) * clamp(e.hp / e.maxHp, 0, 1), Math.max(2, bh - 2));
       ctx.restore();
-
-      // Overhead health bar
-      const bw = 46;
-      ctx.fillStyle = 'rgba(8,10,16,0.88)';
-      ctx.fillRect(e.x - bw / 2, e.y - 34, bw, 7);
-      ctx.fillStyle = e.provoked ? '#ff4757' : '#e5a910';
-      ctx.fillRect(e.x - bw / 2 + 1, e.y - 33, (bw - 2) * clamp(e.hp / e.maxHp, 0, 1), 5);
     }
 
-    function drawBuilding(ctx, b) {
-      // Drop shadow on ground
-      ctx.fillStyle = 'rgba(0,0,0,0.28)';
-      roundRect(ctx, b.x + 18, b.y + 24, b.w, b.h, 12);
+    // 3D Obstacle (Oncoming Car / SUV / Crate)
+    function drawObstacle3D(ctx, ob, P) {
+      const p = P.proj(ob.x, ob.z, 0);
+      if (p.s <= 0.05) return;
+      const s = p.s * 1.15;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.fillStyle = 'rgba(0,0,0,0.32)';
+      ctx.beginPath(); ctx.ellipse(0, 0, 52 * s, 11 * s, 0, 0, Math.PI * 2); ctx.fill();
+
+      if (ob.kind === 'crate') {
+        ctx.fillStyle = ob.flash > 0 ? '#fff3bf' : '#b88240';
+        ctx.fillRect(-34 * s, -62 * s, 68 * s, 62 * s);
+        ctx.strokeStyle = '#5c3c16'; ctx.lineWidth = Math.max(1, 3 * s); ctx.strokeRect(-34 * s, -62 * s, 68 * s, 62 * s);
+      } else {
+        const ch = ob.kind === 'suv' ? 92 * s : 68 * s;
+        ctx.fillStyle = ob.flash > 0 ? '#ffffff' : ob.color;
+        roundRect(ctx, -48 * s, -ch, 96 * s, ch - 8 * s, 12 * s); ctx.fill();
+        ctx.strokeStyle = '#ffd95a'; ctx.lineWidth = Math.max(1, 2 * s); ctx.stroke();
+        // Windshield
+        ctx.fillStyle = '#7ad4ffaa';
+        roundRect(ctx, -38 * s, -ch + 8 * s, 76 * s, ch * 0.34, 6 * s); ctx.fill();
+        // Headlights
+        ctx.fillStyle = '#fffbe0';
+        ctx.fillRect(-40 * s, -30 * s, 18 * s, 10 * s);
+        ctx.fillRect(22 * s, -30 * s, 18 * s, 10 * s);
+        // Wheels
+        ctx.fillStyle = '#0e1116';
+        ctx.fillRect(-44 * s, -16 * s, 18 * s, 18 * s);
+        ctx.fillRect(26 * s, -16 * s, 18 * s, 18 * s);
+      }
+      ctx.restore();
+    }
+
+    // FULL-BODY STREET-LEVEL SHERU BHAI (Matches the 3 attached photos!)
+    function drawSheruHero(ctx, P) {
+      const p = state.player;
+      const pZ = 1.45 - p.depthOffset * 0.4;
+      const foot = P.proj(p.laneX, pZ, 0);
+      const lift = p.z * P.proj(p.laneX, pZ, 0).s * 170;
+      const s = clamp(foot.s * 1.25, 0.78, 1.38);
+
+      // Ground shadow always on asphalt beneath Sheru!
+      ctx.fillStyle = 'rgba(0,0,0,0.38)';
+      ctx.beginPath();
+      const shS = clamp(1 - p.z * 0.35, 0.45, 1);
+      ctx.ellipse(foot.x, foot.y + 4, 48 * s * shS, 13 * s * shS, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Front wall facade (2.5D south extrusion)
-      ctx.fillStyle = b.wall;
-      roundRect(ctx, b.x, b.y + 38, b.w, b.h - 38, 8);
-      ctx.fill();
+      ctx.save();
+      ctx.translate(foot.x, foot.y - lift);
+      ctx.rotate(p.lean);
 
-      // Roof top
-      ctx.fillStyle = b.roof;
-      roundRect(ctx, b.x, b.y, b.w, b.h - 46, 10);
-      ctx.fill();
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = b.trim;
-      ctx.stroke();
-
-      // Mansion golden columns & red carpet
-      if (b.kind === 'mansion') {
-        ctx.fillStyle = '#c92a2a';
-        ctx.fillRect(b.x + b.w / 2 - 42, b.y + b.h - 48, 84, 52);
-        ctx.fillStyle = '#ffd95a';
-        for (let cx = b.x + 36; cx < b.x + b.w - 20; cx += 56) {
-          ctx.fillRect(cx, b.y + b.h - 44, 12, 42);
+      if (p.inVehicle) {
+        // REAR-VIEW 3D LUXURY VEHICLE ("SHERU 01" Sedan / Thar SUV / Golden Supercar / Superbike)
+        const def = VEHICLE_DEFS[p.vehicleId] || VEHICLE_DEFS.royal_sedan;
+        if (def.key === 'bike') {
+          ctx.fillStyle = '#0d1016';
+          roundRect(ctx, -16 * s, -54 * s, 32 * s, 54 * s, 12 * s); ctx.fill();
+          ctx.fillStyle = '#182334';
+          roundRect(ctx, -28 * s, -82 * s, 56 * s, 42 * s, 14 * s); ctx.fill();
+          ctx.strokeStyle = '#39d0ff'; ctx.lineWidth = 3; ctx.stroke();
+          // Sheru rider silhouette on bike!
+          ctx.fillStyle = '#fff';
+          roundRect(ctx, -24 * s, -158 * s, 48 * s, 80 * s, 14 * s); ctx.fill();
+          ctx.fillStyle = '#f2f0ea';
+          ctx.beginPath(); ctx.arc(0, -182 * s, 28 * s, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#0d1016'; ctx.fillRect(-14 * s, -186 * s, 28 * s, 7 * s);
+        } else {
+          const h = def.key === 'suv' ? 130 * s : 96 * s;
+          // Tires
+          ctx.fillStyle = '#0b0d12';
+          roundRect(ctx, -78 * s, -34 * s, 28 * s, 34 * s, 6 * s); ctx.fill();
+          roundRect(ctx, 50 * s, -34 * s, 28 * s, 34 * s, 6 * s); ctx.fill();
+          // Main chassis
+          const cg = ctx.createLinearGradient(-84 * s, -h, 84 * s, 0);
+          cg.addColorStop(0, def.body);
+          cg.addColorStop(0.5, def.key === 'supercar' ? '#ffd95a' : '#262e3d');
+          cg.addColorStop(1, def.body);
+          ctx.fillStyle = cg;
+          roundRect(ctx, -84 * s, -h, 168 * s, h - 10 * s, 16 * s); ctx.fill();
+          ctx.strokeStyle = def.trim; ctx.lineWidth = 2.5; ctx.stroke();
+          // Rear windshield
+          ctx.fillStyle = '#4f7a9e';
+          roundRect(ctx, -64 * s, -h + 10 * s, 128 * s, h * 0.34, 8 * s); ctx.fill();
+          // Glowing red taillights
+          ctx.fillStyle = '#ff3b4e';
+          roundRect(ctx, -76 * s, -h * 0.48, 36 * s, 14 * s, 4 * s); ctx.fill();
+          roundRect(ctx, 40 * s, -h * 0.48, 36 * s, 14 * s, 4 * s); ctx.fill();
+          // Luxury License Plate ("SHERU 01")
+          ctx.fillStyle = '#fff9e6';
+          ctx.fillRect(-32 * s, -h * 0.46, 64 * s, 18 * s);
+          ctx.fillStyle = '#111';
+          ctx.font = '900 ' + Math.round(10 * s) + 'px system-ui, sans-serif';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(def.plate, 0, -h * 0.46 + 9 * s);
+          // Spare wheel on Thar-style SUV
+          if (def.key === 'suv') {
+            ctx.fillStyle = '#11151d';
+            ctx.beginPath(); ctx.arc(0, -h * 0.46, 28 * s, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#ffd95a'; ctx.lineWidth = 2; ctx.stroke();
+          }
+          // Dual chrome exhaust tips
+          ctx.fillStyle = '#d0d7de';
+          ctx.beginPath(); ctx.arc(-52 * s, -16 * s, 6 * s, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(52 * s, -16 * s, 6 * s, 0, Math.PI * 2); ctx.fill();
         }
-      }
-
-      // Windows along roof band
-      ctx.fillStyle = 'rgba(135, 212, 255, 0.55)';
-      for (let wx = b.x + 28; wx < b.x + b.w - 42; wx += 44) {
-        ctx.fillRect(wx, b.y + 26, 26, 22);
-      }
-
-      // Sign plate
-      ctx.fillStyle = 'rgba(10,14,22,0.88)';
-      roundRect(ctx, b.x + b.w / 2 - 108, b.y + b.h / 2 - 34, 216, 30, 8);
-      ctx.fill();
-      ctx.strokeStyle = b.trim;
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-      ctx.fillStyle = b.trim;
-      ctx.font = '800 12px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(b.name, b.x + b.w / 2, b.y + b.h / 2 - 19);
-    }
-
-    function drawTree(ctx, tr) {
-      const sway = Math.sin(state.time * 1.9 + tr.phase) * 3;
-      ctx.fillStyle = 'rgba(0,0,0,0.22)';
-      ctx.beginPath(); ctx.ellipse(tr.x + 8, tr.y + 10, tr.r * 0.95, tr.r * 0.72, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#6c4d2d';
-      ctx.beginPath(); ctx.arc(tr.x, tr.y, 7, 0, Math.PI * 2); ctx.fill();
-
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2 + sway * 0.04;
-        ctx.save();
-        ctx.translate(tr.x + sway * 0.5, tr.y);
-        ctx.rotate(a);
-        ctx.fillStyle = i % 2 === 0 ? '#2f9e44' : '#40c057';
-        ctx.beginPath(); ctx.ellipse(tr.r * 0.58, 0, tr.r * 0.65, tr.r * 0.28, 0, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
+        return;
       }
-      ctx.fillStyle = '#2b8a3e';
-      ctx.beginPath(); ctx.arc(tr.x + sway * 0.5, tr.y, 6, 0, Math.PI * 2); ctx.fill();
+
+      // ON-FOOT FULL-BODY SHERU BHAI (Over-the-shoulder white suit + flowing white lion mane!)
+      const stride = Math.sin(p.walkPhase) * (state.speed > 1.5 ? 16 : 6) * s;
+      const punchLift = p.punchTimer > 0 ? Math.sin((p.punchTimer / 0.28) * Math.PI) * 32 * s : 0;
+
+      // White luxury shoes with gold sole trim
+      ctx.fillStyle = '#fff';
+      roundRect(ctx, -26 * s, -12 * s + stride * 0.35, 22 * s, 13 * s, 5 * s); ctx.fill();
+      ctx.fillStyle = '#ffd95a'; ctx.fillRect(-26 * s, -3 * s + stride * 0.35, 22 * s, 4 * s);
+      ctx.fillStyle = '#fff';
+      roundRect(ctx, 4 * s, -12 * s - stride * 0.35, 22 * s, 13 * s, 5 * s); ctx.fill();
+      ctx.fillStyle = '#ffd95a'; ctx.fillRect(4 * s, -3 * s - stride * 0.35, 22 * s, 4 * s);
+
+      // Tailored pure-white trousers
+      ctx.fillStyle = '#f2f3f6';
+      roundRect(ctx, -24 * s, -96 * s + stride * 0.25, 20 * s, 88 * s, 8 * s); ctx.fill();
+      roundRect(ctx, 4 * s, -96 * s - stride * 0.25, 20 * s, 88 * s, 8 * s); ctx.fill();
+
+      // White blazer coattail sway + torso
+      const tailSway = Math.sin(p.walkPhase) * 6 * s;
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#d3d7df'; ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-36 * s, -172 * s);
+      ctx.lineTo(36 * s, -172 * s);
+      ctx.lineTo(30 * s + tailSway, -88 * s);
+      ctx.lineTo(-30 * s + tailSway, -88 * s);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+
+      // Center seam + gold chain collar peek
+      ctx.strokeStyle = '#c8cdd6'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(0, -172 * s); ctx.lineTo(0, -92 * s); ctx.stroke();
+      ctx.strokeStyle = '#ffd95a'; ctx.lineWidth = 3 * s;
+      ctx.beginPath(); ctx.arc(0, -168 * s, 18 * s, 0.2, Math.PI - 0.2); ctx.stroke();
+
+      // Right arm firing tactical rifle / punching + gold wristwatch
+      ctx.fillStyle = '#f7f8fb';
+      roundRect(ctx, 28 * s, -166 * s - punchLift * 0.4, 16 * s, 60 * s, 7 * s); ctx.fill();
+      roundRect(ctx, -44 * s, -166 * s + stride * 0.2, 16 * s, 60 * s, 7 * s); ctx.fill();
+      ctx.fillStyle = '#ffd95a';
+      ctx.fillRect(28 * s, -122 * s - punchLift * 0.4, 16 * s, 6 * s);
+
+      // Rifle pointing straight ahead down the street
+      ctx.fillStyle = '#181c24';
+      ctx.fillRect(22 * s, -158 * s + p.recoil * 6 * s, 9 * s, 32 * s);
+      if (p.muzzleTimer > 0) {
+        const mx = 26 * s, my = -168 * s;
+        const mg = ctx.createRadialGradient(mx, my, 2, mx, my, 38 * s);
+        mg.addColorStop(0, '#fffbe0');
+        mg.addColorStop(0.45, '#ffbe2e');
+        mg.addColorStop(1, 'rgba(255,140,0,0)');
+        ctx.fillStyle = mg;
+        ctx.beginPath(); ctx.arc(mx, my, 38 * s, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // LUXURIOUS VOLUMINOUS WHITE & SILVER-WHITE LION MANE
+      ctx.fillStyle = '#ece9e0';
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * 26 * s, -198 * s + Math.sin(a) * 24 * s, 16 * s, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#fcfbf7';
+      ctx.beginPath(); ctx.arc(0, -198 * s, 26 * s, 0, Math.PI * 2); ctx.fill();
+      // White lion ears
+      ctx.fillStyle = '#f2efe6';
+      ctx.beginPath(); ctx.arc(-20 * s, -220 * s, 8 * s, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(20 * s, -220 * s, 8 * s, 0, Math.PI * 2); ctx.fill();
+
+      // Subtle side-profile aviator sunglasses peek when turning/firing
+      if (p.lookSide > 0.25 || Math.abs(p.lean) > 0.04) {
+        const shift = p.lookSide * 14 * s + p.lean * 60 * s;
+        ctx.fillStyle = '#0d1016';
+        roundRect(ctx, shift - 8 * s, -206 * s, 16 * s, 10 * s, 3 * s); ctx.fill();
+        ctx.strokeStyle = '#ffd95a'; ctx.lineWidth = 1.5; ctx.stroke();
+      }
+
+      ctx.restore();
     }
 
+    // ===== MAIN EYE-LEVEL RENDER =====
     function render(ctx, cw, ch) {
-      // Bright sunny daytime sky/lawn base
-      ctx.fillStyle = '#6ab04c';
-      ctx.fillRect(0, 0, cw, ch);
-
+      const P = makeProjector(cw, ch);
       const sx = state.shake > 0.3 ? (Math.random() - 0.5) * state.shake * 2 : 0;
       const sy = state.shake > 0.3 ? (Math.random() - 0.5) * state.shake * 2 : 0;
 
       ctx.save();
-      ctx.translate(Math.round(cw / 2 - state.camX + sx), Math.round(ch / 2 - state.camY + sy));
+      ctx.translate(sx, sy);
 
-      // Sunlit grass texture grid
-      ctx.fillStyle = '#73ba55';
-      for (let gx = 0; gx < WORLD_W; gx += 180) {
-        for (let gy = 0; gy < WORLD_H; gy += 180) {
-          if (((gx + gy) / 180) % 2 === 0) ctx.fillRect(gx, gy, 180, 180);
-        }
-      }
+      // 1. Bright Sunny Daytime Sky Gradient
+      const sky = ctx.createLinearGradient(0, 0, 0, P.horizonY);
+      sky.addColorStop(0, '#1e88e5');
+      sky.addColorStop(0.58, '#64b5f6');
+      sky.addColorStop(1, '#fff3cd');
+      ctx.fillStyle = sky;
+      ctx.fillRect(-30, -30, cw + 60, P.horizonY + 35);
 
-      // Off-road rally dirt tracks
-      for (const d of DIRT_ZONES) {
-        ctx.fillStyle = '#c8a165';
-        roundRect(ctx, d.x, d.y, d.w, d.h, d.r);
-        ctx.fill();
-        ctx.strokeStyle = '#9c7840';
-        ctx.lineWidth = 6;
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(255,240,200,0.28)';
-        ctx.setLineDash([18, 18]);
-        roundRect(ctx, d.x + 28, d.y + 28, d.w - 56, d.h - 56, d.r * 0.7);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
+      // Radiant Sun
+      const sunX = cw * 0.78, sunY = ch * 0.14;
+      const sg = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, cw * 0.28);
+      sg.addColorStop(0, '#fffce0');
+      sg.addColorStop(0.2, 'rgba(255,232,140,0.85)');
+      sg.addColorStop(1, 'rgba(255,210,80,0)');
+      ctx.fillStyle = sg;
+      ctx.fillRect(0, 0, cw, P.horizonY + 20);
 
-      // Off-road jump ramps
-      for (const r of RAMPS) {
-        ctx.fillStyle = '#e5a910';
-        roundRect(ctx, r.x, r.y, r.w, r.h, 6);
-        ctx.fill();
-        ctx.fillStyle = '#181d26';
-        for (let sx2 = r.x + 12; sx2 < r.x + r.w - 10; sx2 += 24) {
-          ctx.fillRect(sx2, r.y + 6, 12, r.h - 12);
-        }
-      }
-
-      // Asphalt pitch roads + sidewalks
-      ctx.fillStyle = '#d4d0c5';
-      for (const ry of H_ROADS) ctx.fillRect(0, ry - ROAD_W / 2 - 16, WORLD_W, ROAD_W + 32);
-      for (const rx of V_ROADS) ctx.fillRect(rx - ROAD_W / 2 - 16, 0, ROAD_W + 32, WORLD_H);
-
-      ctx.fillStyle = '#2c313b';
-      for (const ry of H_ROADS) ctx.fillRect(0, ry - ROAD_W / 2, WORLD_W, ROAD_W);
-      for (const rx of V_ROADS) ctx.fillRect(rx - ROAD_W / 2, 0, ROAD_W, WORLD_H);
-
-      // Dashed yellow road centerlines
-      ctx.strokeStyle = '#ffd95a';
-      ctx.lineWidth = 5;
-      ctx.setLineDash([28, 24]);
-      for (const ry of H_ROADS) {
-        ctx.beginPath(); ctx.moveTo(0, ry); ctx.lineTo(WORLD_W, ry); ctx.stroke();
-      }
-      for (const rx of V_ROADS) {
-        ctx.beginPath(); ctx.moveTo(rx, 0); ctx.lineTo(rx, WORLD_H); ctx.stroke();
-      }
-      ctx.setLineDash([]);
-
-      // Drift tire skid marks
-      for (const sk of state.skids) {
-        ctx.save();
-        ctx.translate(sk.x, sk.y);
-        ctx.rotate(sk.angle);
-        ctx.fillStyle = sk.color;
-        ctx.globalAlpha = clamp(sk.life / 4.5, 0, 1);
-        ctx.fillRect(-10, -14, 14, 5);
-        ctx.fillRect(-10, 9, 14, 5);
-        ctx.restore();
-      }
-      ctx.globalAlpha = 1;
-
-      // Glowing interactive city zones
-      for (const z of ZONES) {
-        const pulse = 1 + Math.sin(state.time * 4) * 0.08;
-        ctx.strokeStyle = z.color;
-        ctx.lineWidth = 3.5;
-        ctx.beginPath(); ctx.arc(z.x, z.y, z.r * pulse, 0, Math.PI * 2); ctx.stroke();
-        ctx.fillStyle = z.color + '28';
-        ctx.fill();
-        ctx.fillStyle = '#111';
-        roundRect(ctx, z.x - 86, z.y - 12, 172, 24, 10);
-        ctx.fill();
-        ctx.fillStyle = z.color;
-        ctx.font = '800 10.5px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(z.label, z.x, z.y);
-      }
-
-      // Cash & Diamond pickups
-      for (const pk of state.pickups) {
-        const bob = Math.sin(pk.bob) * 5;
-        ctx.fillStyle = 'rgba(0,0,0,0.28)';
-        ctx.beginPath(); ctx.ellipse(pk.x, pk.y + 8, 12, 6, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#ffd95a';
-        ctx.beginPath(); ctx.arc(pk.x, pk.y + bob, 13, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
-        ctx.fillStyle = '#1a1101'; ctx.font = '900 12px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText('₹', pk.x, pk.y + bob);
-      }
-
-      // Buildings
-      for (const b of BUILDINGS) drawBuilding(ctx, b);
-
-      // Vehicles
-      for (const v of state.vehicles) drawVehicle(ctx, v);
-
-      // Enemies
-      for (const e of state.enemies) drawEnemy(ctx, e);
-
-      // Sheru Bhai
-      drawSheru(ctx, state.player);
-
-      // Palm trees
-      for (const tr of TREES) drawTree(ctx, tr);
-
-      // Bullets / tracers
-      for (const b of state.bullets) {
-        ctx.strokeStyle = b.fromPlayer ? '#ffe066' : '#ff5959';
-        ctx.lineWidth = b.fromPlayer ? 4 : 3.5;
+      // Drifting white clouds
+      ctx.fillStyle = 'rgba(255,255,255,0.88)';
+      for (const cl of state.clouds) {
+        const cx = cl.x * cw, cy = cl.y * ch, cs = 28 * cl.s;
         ctx.beginPath();
-        ctx.moveTo(b.x, b.y);
-        ctx.lineTo(b.x - b.vx * 0.032, b.y - b.vy * 0.032);
-        ctx.stroke();
+        ctx.arc(cx, cy, cs, 0, Math.PI * 2);
+        ctx.arc(cx + cs * 0.9, cy - cs * 0.25, cs * 0.85, 0, Math.PI * 2);
+        ctx.arc(cx - cs * 0.9, cy + cs * 0.1, cs * 0.72, 0, Math.PI * 2);
+        ctx.fill();
       }
 
-      // Grenades arcing through air
+      // Distant city skyline silhouette along horizon
+      ctx.fillStyle = '#5c7fa3';
+      for (let i = 0; i < 14; i++) {
+        const bx = (i / 14) * cw - 10;
+        const bw = cw / 13;
+        const bh = 38 + ((i * 37) % 62);
+        ctx.fillRect(bx, P.horizonY - bh, bw, bh + 4);
+      }
+
+      // Hovering Black Helicopter in daytime sky!
+      const hx = state.heli.x * cw, hy = state.heli.y * ch;
+      ctx.save();
+      ctx.translate(hx, hy);
+      ctx.fillStyle = '#151923';
+      roundRect(ctx, -26, -10, 42, 20, 9); ctx.fill();
+      ctx.fillRect(-46, -3, 24, 6);
+      ctx.strokeStyle = '#ffd95a'; ctx.lineWidth = 1.5; ctx.stroke();
+      const bladeW = Math.abs(Math.sin(state.heli.rotor)) * 44 + 8;
+      ctx.strokeStyle = 'rgba(255,255,255,0.72)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(-bladeW, -13); ctx.lineTo(bladeW, -13); ctx.stroke();
+      ctx.restore();
+
+      // 2. Ground Plane (Sunny green lawns + 3D perspective pitch road)
+      const ground = ctx.createLinearGradient(0, P.horizonY, 0, ch);
+      ground.addColorStop(0, '#55a630');
+      ground.addColorStop(1, '#38761d');
+      ctx.fillStyle = ground;
+      ctx.fillRect(-30, P.horizonY, cw + 60, ch - P.horizonY + 40);
+
+      // Draw segmented perspective asphalt road (gives crisp speed sensation!)
+      const segCount = 26;
+      const offset = ((state.scrollZ % 1) + 1) % 1;
+      for (let i = segCount; i >= 0; i--) {
+        const z1 = 0.25 + i * 1.05 - offset;
+        const z2 = z1 + 1.08;
+        if (z2 < 0.2) continue;
+        const alt = (Math.floor(i + Math.floor(state.scrollZ)) % 2 === 0);
+
+        const l1 = P.proj(-1.5, z1, 0), r1 = P.proj(1.5, z1, 0);
+        const l2 = P.proj(-1.5, z2, 0), r2 = P.proj(1.5, z2, 0);
+
+        // Sidewalks
+        const sl1 = P.proj(-1.95, z1, 0), sr1 = P.proj(1.95, z1, 0);
+        const sl2 = P.proj(-1.95, z2, 0), sr2 = P.proj(1.95, z2, 0);
+        ctx.fillStyle = alt ? '#e8e0cf' : '#d5ccb8';
+        ctx.beginPath(); ctx.moveTo(sl1.x, sl1.y); ctx.lineTo(l1.x, l1.y); ctx.lineTo(l2.x, l2.y); ctx.lineTo(sl2.x, sl2.y); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(r1.x, r1.y); ctx.lineTo(sr1.x, sr1.y); ctx.lineTo(sr2.x, sr2.y); ctx.lineTo(r2.x, r2.y); ctx.closePath(); ctx.fill();
+
+        // Asphalt pitch road
+        ctx.fillStyle = alt ? '#2e333d' : '#242933';
+        ctx.beginPath(); ctx.moveTo(l1.x, l1.y); ctx.lineTo(r1.x, r1.y); ctx.lineTo(r2.x, r2.y); ctx.lineTo(l2.x, l2.y); ctx.closePath(); ctx.fill();
+
+        // Golden curb trim
+        ctx.strokeStyle = alt ? '#ffd95a' : '#d6c89c';
+        ctx.lineWidth = Math.max(1, 3 * l1.s);
+        ctx.beginPath(); ctx.moveTo(l1.x, l1.y); ctx.lineTo(l2.x, l2.y); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(r1.x, r1.y); ctx.lineTo(r2.x, r2.y); ctx.stroke();
+
+        // Dashed yellow center & lane lines
+        if (alt) {
+          [-0.5, 0.5].forEach((lx) => {
+            const c1 = P.proj(lx, z1, 0), c2 = P.proj(lx, z2, 0);
+            ctx.strokeStyle = 'rgba(255,217,90,0.8)';
+            ctx.lineWidth = Math.max(1, 4.5 * c1.s);
+            ctx.beginPath(); ctx.moveTo(c1.x, c1.y); ctx.lineTo(c2.x, c2.y); ctx.stroke();
+          });
+        }
+      }
+
+      // 3. Depth-sorted Roadside Buildings, Mansion, Palms & Lamps (far -> near)
+      const sortedProps = state.props.slice().sort((a, b) => b.z - a.z);
+      for (const pr of sortedProps) drawRoadsideProp(ctx, pr, P);
+
+      // 4. Depth-sorted Road Entities (Obstacles, Enemies, Pickups)
+      const drawList = [];
+      for (const ob of state.obstacles) drawList.push({ z: ob.z, fn: () => drawObstacle3D(ctx, ob, P) });
+      for (const e of state.enemies) drawList.push({ z: e.z, fn: () => drawEnemy3D(ctx, e, P) });
+      for (const pk of state.pickups) {
+        drawList.push({
+          z: pk.z,
+          fn: () => {
+            const pp = P.proj(pk.x, pk.z, 0.16 + Math.sin(pk.bob) * 0.08);
+            const r = Math.max(5, 22 * pp.s);
+            ctx.fillStyle = '#ffd95a';
+            ctx.beginPath(); ctx.arc(pp.x, pp.y, r, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+            ctx.fillStyle = '#140e02'; ctx.font = '900 ' + Math.round(r * 1.1) + 'px system-ui';
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('₹', pp.x, pp.y);
+          }
+        });
+      }
+      drawList.sort((a, b) => b.z - a.z);
+      for (const item of drawList) item.fn();
+
+      // 5. 3D Bullet Tracers & Grenades
+      for (const b of state.bullets) {
+        const bp = P.proj(b.x, b.z, b.y);
+        const tail = P.proj(b.x - b.vx * 0.04, b.z - b.vz * 0.04, b.y);
+        ctx.strokeStyle = b.fromPlayer ? '#ffe066' : '#ff4757';
+        ctx.lineWidth = Math.max(2, 6 * bp.s);
+        ctx.beginPath(); ctx.moveTo(tail.x, tail.y); ctx.lineTo(bp.x, bp.y); ctx.stroke();
+      }
       for (const g of state.grenades) {
-        ctx.fillStyle = 'rgba(0,0,0,0.32)';
-        ctx.beginPath(); ctx.arc(g.x, g.y, 6, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#2b303a';
-        ctx.strokeStyle = '#ffd95a'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(g.x, g.y - g.z * 0.6, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        const gp = P.proj(g.x, g.z, g.y);
+        const sh = P.proj(g.x, g.z, 0);
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.beginPath(); ctx.ellipse(sh.x, sh.y, 12 * sh.s, 4 * sh.s, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#242933'; ctx.strokeStyle = '#ffd95a'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(gp.x, gp.y, Math.max(4, 14 * gp.s), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       }
 
-      // Sparks & blast smoke
+      // 6. Full-Body Street-Level Sheru Bhai (or SHERU 01 Car / Bike!)
+      drawSheruHero(ctx, P);
+
+      // 7. Sparks, Blast Smoke & Floating Damage Numbers
       for (const pt of state.particles) {
-        const a = clamp(pt.life / pt.maxLife, 0, 1);
-        ctx.globalAlpha = a;
+        const pp = P.proj(pt.x, pt.z, pt.y);
+        ctx.globalAlpha = clamp(pt.life / pt.maxLife, 0, 1);
         ctx.fillStyle = pt.color;
         ctx.beginPath();
-        ctx.arc(pt.x, pt.y - pt.z * 0.45, pt.kind === 'smoke' ? pt.size * (1.35 - a * 0.4) : pt.size, 0, Math.PI * 2);
+        ctx.arc(pp.x, pp.y, Math.max(1.5, pt.size * pp.s * 1.6), 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.globalAlpha = 1;
 
-      // Floating damage/loot popups
-      ctx.font = '800 14px system-ui, sans-serif';
       ctx.textAlign = 'center';
       for (const f of state.floaters) {
+        const fp = P.proj(f.x, f.z, f.y);
         ctx.globalAlpha = clamp(f.life / f.maxLife, 0, 1);
-        ctx.fillStyle = '#000'; ctx.fillText(f.text, f.x + 1, f.y + 1);
-        ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y);
+        ctx.font = '900 ' + Math.max(12, Math.round(20 * clamp(fp.s, 0.7, 1.3))) + 'px system-ui, sans-serif';
+        ctx.fillStyle = '#000'; ctx.fillText(f.text, fp.x + 1, fp.y + 1);
+        ctx.fillStyle = f.color; ctx.fillText(f.text, fp.x, fp.y);
       }
       ctx.globalAlpha = 1;
 
-      // Royal Helicopter flying overhead with spinning rotors + ground shadow!
-      const h = state.helicopter;
-      ctx.save();
-      ctx.translate(h.x + 70, h.y + 95);
-      ctx.rotate(h.angle);
-      ctx.fillStyle = 'rgba(0,0,0,0.16)';
-      ctx.beginPath(); ctx.ellipse(0, 0, 42, 16, 0, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
-
-      ctx.save();
-      ctx.translate(h.x, h.y);
-      ctx.rotate(h.angle);
-      ctx.fillStyle = '#141923';
-      roundRect(ctx, -38, -14, 56, 28, 12); ctx.fill();
-      ctx.fillRect(-62, -4, 30, 8);
-      ctx.strokeStyle = '#ffd95a'; ctx.lineWidth = 2; ctx.stroke();
-      ctx.rotate(h.rotor);
-      ctx.strokeStyle = 'rgba(255,255,255,0.65)';
-      ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(-48, 0); ctx.lineTo(48, 0); ctx.moveTo(0, -48); ctx.lineTo(0, 48); ctx.stroke();
-      ctx.restore();
-
-      ctx.restore();
-
-      // Subtle warm golden sunlight lens flare in upper-right corner
-      const sg = ctx.createRadialGradient(cw * 0.88, ch * 0.08, 10, cw * 0.88, ch * 0.08, Math.max(cw, ch) * 0.36);
-      sg.addColorStop(0, 'rgba(255, 240, 170, 0.28)');
-      sg.addColorStop(1, 'rgba(255, 210, 80, 0)');
-      ctx.fillStyle = sg;
-      ctx.fillRect(0, 0, cw, ch);
     }
 
     function renderMiniMap(mctx, size) {
       mctx.clearRect(0, 0, size, size);
-      mctx.fillStyle = '#112217';
+      mctx.fillStyle = '#183321';
       mctx.fillRect(0, 0, size, size);
-      const sx = size / WORLD_W;
-      const sy = size / WORLD_H;
+      // Straight boulevard road stripe
+      mctx.fillStyle = '#383e4b';
+      mctx.fillRect(size * 0.28, 0, size * 0.44, size);
+      mctx.strokeStyle = '#ffd95a';
+      mctx.setLineDash([4, 4]);
+      mctx.beginPath(); mctx.moveTo(size * 0.5, 0); mctx.lineTo(size * 0.5, size); mctx.stroke();
+      mctx.setLineDash([]);
 
-      mctx.fillStyle = '#a07e4a';
-      for (const d of DIRT_ZONES) mctx.fillRect(d.x * sx, d.y * sy, d.w * sx, d.h * sy);
-
-      mctx.fillStyle = '#404856';
-      for (const ry of H_ROADS) mctx.fillRect(0, (ry - ROAD_W / 2) * sy, size, ROAD_W * sy);
-      for (const rx of V_ROADS) mctx.fillRect((rx - ROAD_W / 2) * sx, 0, ROAD_W * sx, size);
-
-      mctx.fillStyle = '#ffd95a';
-      for (const z of ZONES) {
-        mctx.beginPath(); mctx.arc(z.x * sx, z.y * sy, 3.2, 0, Math.PI * 2); mctx.fill();
-      }
+      // Approaching enemies ahead
       mctx.fillStyle = '#ff4757';
       for (const e of state.enemies) {
-        if (e.hp > 0) mctx.fillRect(e.x * sx - 1.5, e.y * sy - 1.5, 3, 3);
+        if (e.hp <= 0) continue;
+        const mx = size * (0.5 + e.x * 0.16);
+        const my = size * clamp(0.84 - (e.z / 20) * 0.8, 0.08, 0.88);
+        mctx.beginPath(); mctx.arc(mx, my, 3.2, 0, Math.PI * 2); mctx.fill();
       }
+      // Sheru player dot near bottom looking ahead
       mctx.fillStyle = '#39d0ff';
-      mctx.beginPath(); mctx.arc(state.player.x * sx, state.player.y * sy, 3.8, 0, Math.PI * 2); mctx.fill();
+      mctx.beginPath(); mctx.arc(size * (0.5 + state.player.laneX * 0.16), size * 0.84, 4.2, 0, Math.PI * 2); mctx.fill();
     }
 
-    // Seed world immediately
-    spawnInitialFleet();
-    seedEnemies();
-
     return {
-      state,
-      update,
-      render,
-      renderMiniMap,
-      reset,
-      startRescueWave,
-      toggleVehicle,
-      jump,
-      punch,
-      fireWeapon,
-      throwGrenade,
-      spawnPlayerVehicle
+      state, update, render, renderMiniMap,
+      reset, startRescueMission, toggleVehicle, setVehicleId,
+      jump, punch, fireWeapon, throwGrenade
     };
   }
 

@@ -1,4 +1,4 @@
-/* Sheru Bhai: Royal Empire — Open-World PWA Controller */
+/* Sheru Bhai: Royal Empire — Eye-Level Street-Perspective PWA Controller */
 (function () {
   'use strict';
 
@@ -21,6 +21,13 @@
     subtitles: true
   };
 
+  function cloneDefault() {
+    return Object.assign({}, DEFAULT_SAVE, {
+      upgrades: Object.assign({}, DEFAULT_SAVE.upgrades),
+      ownedVehicles: DEFAULT_SAVE.ownedVehicles.slice()
+    });
+  }
+
   function loadSave() {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
@@ -34,19 +41,13 @@
       return cloneDefault();
     }
   }
-  function cloneDefault() {
-    return Object.assign({}, DEFAULT_SAVE, {
-      upgrades: Object.assign({}, DEFAULT_SAVE.upgrades),
-      ownedVehicles: DEFAULT_SAVE.ownedVehicles.slice()
-    });
-  }
 
   let save = loadSave();
   function persist() {
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {}
   }
 
-  // ===== RUNTIME FLAGS =====
+  // ===== RUNTIME STATE =====
   let gameStarted = false;
   let activePanel = 'world';
   let paused = false;
@@ -60,7 +61,6 @@
   let lotIdx = 0, aucBid = 200, aucLeader = 'Opening Floor Bid', aucPlayerLeads = false;
   let aucTimer = 12, aucRivalCd = 2.4, aucActive = false, aucLog = [];
 
-  // Canvas references
   const worldCanvas = document.getElementById('world-canvas');
   const wctx = worldCanvas.getContext('2d');
   const miniCanvas = document.getElementById('minimap-canvas');
@@ -78,7 +78,7 @@
     wctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  // ===== WORLD ENGINE INSTANCE =====
+  // ===== EYE-LEVEL 3D STREET WORLD =====
   const world = window.SheruWorld.createWorld({
     getWeaponBonus: () => (save.upgrades.weapon - 1) * 8,
     getEngineLevel: () => save.upgrades.engine,
@@ -88,16 +88,16 @@
     onCarToggle: (entered, label) => {
       SFX.playCarDoor();
       if (entered) {
-        SFX.playEngineRev(0.5);
-        showToast('Driving ' + label + '! Drift & hit Nitro!');
+        SFX.playEngineRev(0.55);
+        showToast('Driving ' + label + '! Steer, Nitro & Ram!');
       } else {
         showToast('Exited ' + label);
       }
       syncVehicleUi();
     },
-    onEnemyDefeated: (e, cash, dia) => {
+    onEnemyDefeated: (e) => {
       save.rep += e.type === 'tiger' ? 40 : 25;
-      grenades = Math.min(8, grenades + (Math.random() < 0.35 ? 1 : 0));
+      grenades = Math.min(8, grenades + (Math.random() < 0.4 ? 1 : 0));
       persist();
       updateHud();
     },
@@ -108,14 +108,27 @@
       persist();
       updateHud();
     },
+    onMissionComplete: (wave) => {
+      const cash = 650 + wave * 200;
+      const dia = 50 + wave * 15;
+      save.cashCr += cash;
+      save.diamonds += dia;
+      save.rep += 160;
+      persist(); updateHud();
+      SFX.playVictory();
+      showShayari(2);
+      showToast('MISSION CLEARED! +' + formatCr(cash) + ' & +' + dia + '💎');
+    },
+    onMissionFailed: (reason) => {
+      showToast('Mission failed: ' + reason);
+    },
     onPlayerHit: (dmg) => {
       const p = world.state.player;
       p.hp = Math.max(0, p.hp - dmg);
       if (p.hp <= 0) {
         p.hp = p.maxHp;
-        p.inVehicle = null;
-        p.x = 970; p.y = 520;
-        showToast('Knocked out! Respawned at Sheru Mansion.');
+        p.inVehicle = false;
+        showToast('Health refilled! Keep ruling the street!');
         showShayari(2);
       }
       updateHud();
@@ -129,6 +142,7 @@
   }
   syncPlayerMaxHp();
   world.state.player.hp = world.state.player.maxHp;
+  world.setVehicleId(save.selectedVehicle);
 
   // ===== UI HELPERS =====
   function formatCr(n) { return '₹ ' + Math.round(n).toLocaleString('en-IN') + ' Cr'; }
@@ -146,7 +160,7 @@
     el.textContent = msg;
     el.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2300);
   }
   function showShayari(idx) {
     if (!save.subtitles) return;
@@ -155,7 +169,6 @@
     document.getElementById('shayari-en').textContent = item.en;
     const b = document.getElementById('shayari-banner');
     b.classList.add('visible');
-    SFX.speakShayari(item.hi, false);
     clearTimeout(shayariTimer);
     shayariTimer = setTimeout(() => b.classList.remove('visible'), 4600);
   }
@@ -190,28 +203,18 @@
   }
 
   function syncVehicleUi() {
-    const p = world.state.player;
-    const driving = !!p.inVehicle;
+    const driving = world.state.player.inVehicle;
     document.getElementById('drive-controls').classList.toggle('visible', driving);
     document.getElementById('drive-speed-pill').classList.toggle('visible', driving);
-
     const stealBtn = document.getElementById('btn-steal-drive');
+    stealBtn.classList.add('visible');
     if (driving) {
-      stealBtn.textContent = '🚪 EXIT ' + p.inVehicle.spec.label.split(' ')[0].toUpperCase();
-      stealBtn.classList.add('visible');
-    } else if (world.state.nearbyVehicle) {
-      stealBtn.textContent = '🚗 STEAL / DRIVE • ' + world.state.nearbyVehicle.spec.label;
-      stealBtn.classList.add('visible');
+      stealBtn.textContent = '🚪 EXIT CAR';
+      stealBtn.classList.add('zone');
     } else {
-      stealBtn.classList.remove('visible');
-    }
-
-    const zoneBtn = document.getElementById('btn-zone-action');
-    if (world.state.nearbyZone && !driving) {
-      zoneBtn.textContent = world.state.nearbyZone.label;
-      zoneBtn.classList.add('visible');
-    } else {
-      zoneBtn.classList.remove('visible');
+      const veh = DATA.vehicles.find((v) => v.id === save.selectedVehicle) || DATA.vehicles[0];
+      stealBtn.textContent = '🚗 DRIVE ' + veh.name.split('(')[0].trim().toUpperCase();
+      stealBtn.classList.remove('zone');
     }
   }
 
@@ -225,7 +228,7 @@
     if (name === 'garage') renderGarage();
   }
 
-  // ===== START SCREEN & 0->100% LOADING =====
+  // ===== START SCREEN & 0 -> 100% LOADING =====
   function launchFromStart() {
     SFX.unlock();
     SFX.setMusicEnabled(save.music);
@@ -245,7 +248,7 @@
     const fill = document.getElementById('load-bar-fill');
     const txt = document.getElementById('load-pct');
     const iv = setInterval(() => {
-      pct = Math.min(100, pct + 8 + Math.random() * 10);
+      pct = Math.min(100, pct + 8 + Math.random() * 11);
       fill.style.width = Math.round(pct) + '%';
       txt.textContent = 'LOADING ' + Math.round(pct) + '%';
       if (pct >= 100) {
@@ -255,14 +258,15 @@
           load.classList.remove('active');
           gameStarted = true;
           resizeCanvas();
+          syncVehicleUi();
           showShayari(0);
-          showToast('Explore the city! Walk near any car to STEAL / DRIVE.');
-        }, 200);
+          showToast('Move forward, fight enemies, or tap DRIVE!');
+        }, 180);
       }
-    }, 95);
+    }, 90);
   }
 
-  // ===== COMBAT BUTTONS =====
+  // ===== COMBAT =====
   function doFire() {
     SFX.unlock();
     if (activePanel !== 'world' || paused) return;
@@ -271,7 +275,7 @@
   function startFire() {
     if (fireTimer) return;
     doFire();
-    fireTimer = setInterval(doFire, 155);
+    fireTimer = setInterval(doFire, 150);
   }
   function stopFire() {
     clearInterval(fireTimer);
@@ -280,8 +284,7 @@
   function doPunch() {
     SFX.unlock();
     if (activePanel !== 'world' || paused) return;
-    const res = world.punch();
-    if (res) SFX.playPunch();
+    if (world.punch()) SFX.playPunch();
   }
   function doJump() {
     SFX.unlock();
@@ -291,7 +294,7 @@
   function doGrenade() {
     SFX.unlock();
     if (activePanel !== 'world' || paused) return;
-    if (grenades <= 0) { showToast('Defeat guards for more grenades!'); return; }
+    if (grenades <= 0) { showToast('Knock down enemies for more grenades!'); return; }
     grenades -= 1;
     world.throwGrenade();
     updateHud();
@@ -335,14 +338,12 @@
     const lot = DATA.auctionLots[lotIdx];
     SFX.playGavel();
     if (aucPlayerLeads) {
-      save.cashCr += lot.rewardCr;
-      save.diamonds += lot.rewardDiamonds;
-      save.rep += lot.rep;
+      save.cashCr += lot.rewardCr; save.diamonds += lot.rewardDiamonds; save.rep += lot.rep;
       persist(); updateHud(); SFX.playVictory();
       aucLog.unshift('SOLD TO SHERU BHAI! +' + formatCr(lot.rewardCr) + ' & +' + lot.rewardDiamonds + '💎!');
       showToast('WON! +' + formatCr(lot.rewardCr) + ' & +' + lot.rewardDiamonds + '💎');
     } else {
-      aucLog.unshift('Sold to ' + aucLeader + '. Tap Next Lot to fight back!');
+      aucLog.unshift('Sold to ' + aucLeader + '. Tap Next Lot to reclaim!');
     }
     renderAuction();
   }
@@ -381,11 +382,8 @@
       b.textContent = u.label + ' Lv.' + save.upgrades[u.key] + ' (' + u.cost + ' Cr)';
       b.addEventListener('click', () => {
         if (save.cashCr < u.cost) { showToast('Need ' + formatCr(u.cost)); return; }
-        save.cashCr -= u.cost;
-        save.upgrades[u.key] += 1;
-        save.rep += 45;
-        syncPlayerMaxHp();
-        world.state.player.hp = world.state.player.maxHp;
+        save.cashCr -= u.cost; save.upgrades[u.key] += 1; save.rep += 45;
+        syncPlayerMaxHp(); world.state.player.hp = world.state.player.maxHp;
         SFX.playCoin(); persist(); updateHud(); renderGarage();
         showToast(u.label + ' upgraded to Lv.' + save.upgrades[u.key] + '!');
       });
@@ -410,21 +408,20 @@
       br.className = 'btn-row';
       const btn = document.createElement('button');
       btn.className = eq ? 'outline-btn' : 'gold-btn';
-      btn.textContent = owned ? (eq ? 'Spawn in City' : 'Select & Spawn') : ('Buy • ' + formatCr(v.priceCr));
+      btn.textContent = owned ? (eq ? 'Drive Now' : 'Select & Drive') : ('Buy • ' + formatCr(v.priceCr));
       btn.addEventListener('click', () => {
         if (!owned) {
           if (save.cashCr < v.priceCr) { showToast('Need ' + formatCr(v.priceCr)); return; }
-          save.cashCr -= v.priceCr;
-          save.ownedVehicles.push(v.id);
-          save.selectedVehicle = v.id;
-          SFX.playCoin();
-          showToast('Unlocked ' + v.name + '!');
+          save.cashCr -= v.priceCr; save.ownedVehicles.push(v.id); save.selectedVehicle = v.id;
+          SFX.playCoin(); showToast('Unlocked ' + v.name + '!');
         } else {
           save.selectedVehicle = v.id;
           SFX.playEngineRev(0.55);
         }
         persist(); updateHud();
-        world.spawnPlayerVehicle(v.id);
+        world.setVehicleId(v.id);
+        if (!world.state.player.inVehicle) world.toggleVehicle(v.id);
+        syncVehicleUi();
         switchPanel('world');
       });
       br.appendChild(btn);
@@ -511,14 +508,10 @@
   function wire() {
     document.getElementById('btn-play-now').addEventListener('click', launchFromStart);
     document.getElementById('btn-start-music').addEventListener('click', () => {
-      save.music = !save.music;
-      SFX.setMusicEnabled(save.music);
-      persist(); syncMusicIcons();
+      save.music = !save.music; SFX.setMusicEnabled(save.music); persist(); syncMusicIcons();
     });
     document.getElementById('btn-music-toggle').addEventListener('click', () => {
-      save.music = !save.music;
-      SFX.setMusicEnabled(save.music);
-      persist(); syncMusicIcons();
+      save.music = !save.music; SFX.setMusicEnabled(save.music); persist(); syncMusicIcons();
     });
 
     document.querySelectorAll('[data-panel]').forEach((b) => {
@@ -529,25 +522,22 @@
     });
 
     document.getElementById('btn-quick-wave').addEventListener('click', () => {
-      world.startRescueWave();
+      world.startRescueMission();
       grenades = Math.max(grenades, 5);
-      updateHud();
+      updateHud(); syncVehicleUi();
       showShayari(3);
-      showToast('Black Panther & Tiger Wave Incoming!');
+      showToast('Short Mission: Knock down 8 approaching enemies!');
     });
     document.getElementById('btn-quick-shayari').addEventListener('click', () => showShayari());
-    document.getElementById('btn-steal-drive').addEventListener('click', () => { SFX.unlock(); world.toggleVehicle(); });
-    document.getElementById('btn-zone-action').addEventListener('click', () => {
-      const z = world.state.nearbyZone;
-      if (!z) return;
-      if (z.id === 'auction') switchPanel('auction');
-      else if (z.id === 'garage') switchPanel('garage');
-      else if (z.id === 'mission') { world.startRescueWave(); showToast('Rescue Wave Started!'); }
+    document.getElementById('btn-steal-drive').addEventListener('click', () => {
+      SFX.unlock();
+      world.toggleVehicle(save.selectedVehicle);
+      syncVehicleUi();
     });
 
     document.getElementById('btn-sprint').addEventListener('click', () => {
-      world.state.player.sprint = !world.state.player.sprint;
-      document.getElementById('btn-sprint').classList.toggle('toggled', world.state.player.sprint);
+      world.state.sprint = !world.state.sprint;
+      document.getElementById('btn-sprint').classList.toggle('toggled', world.state.sprint);
       SFX.playClick();
     });
 
@@ -565,9 +555,11 @@
     document.querySelectorAll('[data-bid]').forEach((b) => b.addEventListener('click', () => placeBid(b.getAttribute('data-bid'))));
     document.getElementById('btn-auction-next').addEventListener('click', () => startAuctionLot(lotIdx + 1));
     document.getElementById('btn-spawn-selected').addEventListener('click', () => {
-      world.spawnPlayerVehicle(save.selectedVehicle);
+      world.setVehicleId(save.selectedVehicle);
+      if (!world.state.player.inVehicle) world.toggleVehicle(save.selectedVehicle);
+      syncVehicleUi();
       switchPanel('world');
-      showToast('Vehicle spawned!');
+      showToast('Hit the boulevard!');
     });
 
     document.getElementById('btn-profile').addEventListener('click', () => { renderLeaderboard(); openModal('modal-leaderboard'); });
@@ -578,10 +570,7 @@
     document.getElementById('btn-settings').addEventListener('click', () => { syncMusicIcons(); openModal('modal-settings'); });
     document.getElementById('btn-pause').addEventListener('click', () => { paused = true; openModal('modal-pause'); });
     document.getElementById('btn-respawn-home').addEventListener('click', () => {
-      world.state.player.inVehicle = null;
-      world.state.player.x = 970; world.state.player.y = 520;
-      closeModal('modal-pause');
-      switchPanel('world');
+      world.reset(); syncVehicleUi(); closeModal('modal-pause'); switchPanel('world');
     });
 
     document.getElementById('btn-claim-daily').addEventListener('click', () => {
@@ -594,25 +583,17 @@
       closeModal('modal-daily');
     });
 
-    document.getElementById('tog-music').addEventListener('click', () => {
-      save.music = !save.music; SFX.setMusicEnabled(save.music); persist(); syncMusicIcons();
-    });
-    document.getElementById('tog-sfx').addEventListener('click', () => {
-      save.sfx = !save.sfx; SFX.setEnabled(save.sfx); persist(); syncMusicIcons();
-    });
-    document.getElementById('tog-subs').addEventListener('click', () => {
-      save.subtitles = !save.subtitles; persist(); syncMusicIcons();
-    });
+    document.getElementById('tog-music').addEventListener('click', () => { save.music = !save.music; SFX.setMusicEnabled(save.music); persist(); syncMusicIcons(); });
+    document.getElementById('tog-sfx').addEventListener('click', () => { save.sfx = !save.sfx; SFX.setEnabled(save.sfx); persist(); syncMusicIcons(); });
+    document.getElementById('tog-subs').addEventListener('click', () => { save.subtitles = !save.subtitles; persist(); syncMusicIcons(); });
     document.getElementById('btn-reset-save').addEventListener('click', () => {
       localStorage.removeItem(SAVE_KEY);
       save = cloneDefault();
-      syncPlayerMaxHp();
-      world.reset();
-      persist(); updateHud(); closeModal('modal-settings');
+      syncPlayerMaxHp(); world.reset(); persist(); updateHud(); syncVehicleUi(); closeModal('modal-settings');
       showToast('Progress reset!');
     });
 
-    // Keyboard controls for desktop browsers
+    // Keyboard controls
     window.addEventListener('keydown', (e) => {
       if (!gameStarted) return;
       if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') world.state.keys.up = true;
@@ -621,7 +602,7 @@
       else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') world.state.keys.right = true;
       else if (e.key === 'Shift') world.state.keys.nitro = true;
       else if (e.code === 'Space') { e.preventDefault(); doFire(); }
-      else if (e.key === 'e' || e.key === 'E' || e.key === 'f' || e.key === 'F') world.toggleVehicle();
+      else if (e.key === 'e' || e.key === 'E' || e.key === 'f' || e.key === 'F') { world.toggleVehicle(save.selectedVehicle); syncVehicleUi(); }
       else if (e.key === 'p' || e.key === 'P') doPunch();
       else if (e.key === 'j' || e.key === 'J') doJump();
       else if (e.key === 'g' || e.key === 'G') doGrenade();
@@ -645,29 +626,38 @@
     if (gameStarted && !paused) {
       if (activePanel === 'world') {
         world.update(dt, { paused: false, gas: gasHold, brake: brakeHold, nitro: nitroHold });
-        syncVehicleUi();
 
-        const p = world.state.player;
-        if (p.inVehicle) {
-          const kmh = Math.round(Math.abs(p.inVehicle.speed) * 0.55);
+        // Drive speedometer
+        if (world.state.player.inVehicle) {
+          const kmh = Math.round(Math.abs(world.state.speed) * 14.5);
           document.getElementById('drive-speed-txt').textContent = kmh + ' KM/H';
-          document.getElementById('drive-nitro-bar').style.width = Math.round(p.nitro) + '%';
-          if (kmh > 25) {
+          document.getElementById('drive-nitro-bar').style.width = Math.round(world.state.nitro) + '%';
+          if (kmh > 35) {
             engineRevAcc += dt;
             if (engineRevAcc > 0.34) { engineRevAcc = 0; SFX.playEngineRev(Math.min(1, kmh / 260)); }
           }
         }
+
+        // Mission timer pill
+        const mp = document.getElementById('mission-pill');
+        if (world.state.mission.active) {
+          mp.classList.add('visible');
+          const t = Math.max(0, Math.ceil(world.state.mission.timeLeft));
+          const mm = String(Math.floor(t / 60)).padStart(2, '0');
+          const ss = String(t % 60).padStart(2, '0');
+          document.getElementById('mission-pill-txt').textContent = '⏱ ' + mm + ':' + ss + ' • ' + world.state.mission.kills + '/' + world.state.mission.targetKills;
+        } else {
+          mp.classList.remove('visible');
+        }
       } else if (activePanel === 'auction' && aucActive) {
-        aucTimer -= dt;
-        aucRivalCd -= dt;
+        aucTimer -= dt; aucRivalCd -= dt;
         const lot = DATA.auctionLots[lotIdx];
         if (aucRivalCd <= 0 && aucBid < lot.rivalMax) {
           const rivals = ['Black Panther', 'Chhote Boss', 'Golden Jackal'];
           const rv = rivals[Math.floor(Math.random() * rivals.length)];
           const inc = 100 + Math.floor(Math.random() * 3) * 150;
           aucBid += inc; aucLeader = rv; aucPlayerLeads = false;
-          aucTimer = Math.max(aucTimer, 6);
-          aucRivalCd = 2.6 + Math.random() * 1.8;
+          aucTimer = Math.max(aucTimer, 6); aucRivalCd = 2.6 + Math.random() * 1.8;
           SFX.playClick();
           aucLog.unshift(rv + ' countered +' + inc + ' Cr → ' + formatCr(aucBid));
           if (aucLog.length > 8) aucLog.pop();
@@ -689,6 +679,7 @@
   window.addEventListener('resize', resizeCanvas);
   wire();
   syncMusicIcons();
+  syncVehicleUi();
   updateHud();
   requestAnimationFrame(loop);
 
